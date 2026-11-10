@@ -701,7 +701,12 @@ body {
         <summary><span class="meal-tool-icon photo">▣</span><span><b>صورة الوجبة</b><small>تحليل محتوى الطبق</small></span><i>⌄</i></summary>
         <div class="meal-tool-body">
           <input type="file" id="meal-photo-input" accept="image/*" capture="environment" style="display:none;" onchange="handleMealPhoto(event)">
-          <button class="btn btn-secondary" onclick="document.getElementById('meal-photo-input').click()">التقط صورة الوجبة</button><p class="meal-external-disclosure">عند اختيار صورة للتحليل، تُرسل نسخة مصغرة منها إلى Google Gemini لتقدير المكونات. استخدم الإدخال اليدوي إن كنت لا تريد إرسال صورة.</p><div id="meal-photo-preview"></div>
+          <input type="file" id="meal-gallery-input" accept="image/*" style="display:none;" onchange="handleMealPhoto(event)">
+          <div class="meal-two-buttons">
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('meal-photo-input').click()">📷 تصوير الوجبة</button>
+            <button type="button" class="btn btn-cyan" onclick="document.getElementById('meal-gallery-input').click()">🖼️ اختيار من الصور</button>
+          </div>
+          <p class="meal-external-disclosure">التصوير أو اختيار صورة محفوظة يستخدمان التحليل نفسه لتقدير المكونات والكميات والسعرات. عند التحليل، تُرسل نسخة مصغرة من الصورة إلى Google Gemini. راجع التقديرات قبل حفظ الوجبة.</p><div id="meal-photo-preview"></div>
         </div>
       </details>
       <details class="meal-tool">
@@ -3358,8 +3363,13 @@ function compressAndResizeImage(file, maxDimension = 1024) {
 async function handleMealPhoto(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  event.target.value = '';
 
   const previewDiv = document.getElementById('meal-photo-preview');
+  if (!file.type.startsWith('image/') || file.size > 20 * 1024 * 1024) {
+    previewDiv.textContent = 'اختر صورة صالحة لا يتجاوز حجمها 20 ميغابايت.';
+    return;
+  }
   previewDiv.innerHTML = '<div class="message-box" style="margin-top:10px;">🔍 جاري تحليل الصورة وتقدير الكمية بصرياً...</div>';
 
   const mizoTask = typeof beginMizoAnalysis === 'function' ? beginMizoAnalysis() : null;
@@ -3389,7 +3399,7 @@ async function handleMealPhoto(event) {
     lastPhotoAnalysisResult = result;
     renderPhotoAnalysisResult(result);
   } catch (e) {
-    previewDiv.innerHTML = `<div class="message-box error" style="margin-top:10px;">تعذر التحليل: ${e.message}</div>`;
+    previewDiv.textContent = `تعذر تحليل الصورة: ${e.message || 'حاول مرة أخرى'}`;
   } finally {
     if (typeof endMizoAnalysis === 'function') endMizoAnalysis(mizoTask);
   }

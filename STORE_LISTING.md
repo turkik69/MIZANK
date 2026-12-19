@@ -3,7 +3,7 @@
 ## الروابط العامة
 - سياسة الخصوصية: https://turkik69.github.io/MIZANK/privacy.html (يحوّل حاليًا إلى https://byyassmin.com/MIZANK/privacy.html)
 - الدعم: https://turkik69.github.io/MIZANK/support.html
-- بريد الدعم: **يحتاج تركي تأكيده** قبل الإرسال.
+- بريد الدعم المعتمد: turki.k69@gmail.com
 
 ## الاسم والتصنيف
 - الاسم: مِيزانك — مرافقك الصحي / MIZANK

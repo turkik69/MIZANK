@@ -1,60 +1,86 @@
-# Copy this file to .github/workflows/native-ios.yml to activate it.
-# It builds the native SwiftUI app (native/ios) on a macOS runner.
-# By default it produces an UNSIGNED .ipa (install via AltStore/Sideloadly/
-# TrollStore or re-sign). Set the `signed` input + the signing secrets below
-# for a signed build (Apple Developer account required).
+# Copy this file to .github/workflows/native-ios.yml to activate it
+# (the GitHub integration used to author this repo cannot write workflow
+# files itself). Builds the Capacitor iOS app in native/ios.
+#
+# Default run: unsigned SIMULATOR build (proves the app compiles; the
+# .app artifact runs in the iOS Simulator only).
+#
+# Signed run (workflow_dispatch with signed=true): archives and exports
+# an .ipa for TestFlight/App Store. Requires these repo secrets:
+#   IOS_CERT_P12_BASE64      base64 of the Apple Distribution .p12
+#   IOS_CERT_PASSWORD        password for that .p12
+#   IOS_PROFILE_BASE64       base64 of the App Store provisioning profile
+#                            for app.mizan.health
+#   IOS_TEAM_ID              10-character Apple Developer Team ID
 name: iOS native build
 
 on:
+  push:
+    paths:
+      - 'native/ios/**'
+      - 'index.html'
+      - 'native/capacitor.config.json'
+      - '.github/workflows/native-ios.yml'
   workflow_dispatch:
     inputs:
       signed:
-        description: 'Signed build (requires signing secrets)'
+        description: 'Also produce a signed .ipa (requires signing secrets)'
         type: boolean
         default: false
-  push:
-    branches: [main]
-    paths:
-      - 'native/ios/**'
-      - '.github/workflows/native-ios.yml'
 
 jobs:
-  build:
-    runs-on: macos-15
+  build-unsigned:
+    if: ${{ !inputs.signed }}
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        working-directory: native/ios
-        run: xcodegen generate
-
-      - name: Build (unsigned)
-        if: ${{ !inputs.signed }}
-        working-directory: native/ios
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sync web assets into native projects
+        run: node native/scripts/sync-web.mjs
+      - name: Install Capacitor CLI and iOS platform
+        run: npm install --no-save @capacitor/cli@7 @capacitor/ios@7 @capacitor/core@7
+      - name: Capacitor sync iOS
+        working-directory: native
+        run: npx cap sync ios
+      - name: Build for simulator (unsigned)
         run: |
-          xcodebuild -project MIZAN.xcodeproj -scheme MIZAN \
-            -configuration Release -sdk iphoneos \
+          xcodebuild -project native/ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Release \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Upload simulator app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mizan-ios-simulator-app
+          path: build/Build/Products/Release-iphonesimulator/App.app
+          if-no-files-found: error
 
-      - name: Package unsigned .ipa
-        if: ${{ !inputs.signed }}
-        working-directory: native/ios
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/MIZAN.app Payload/
-          zip -qry MIZAN-unsigned.ipa Payload
-
-      - name: Import signing certificate
-        if: ${{ inputs.signed }}
-        env:
-          CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
-          PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+  build-signed:
+    if: ${{ inputs.signed }}
+    runs-on: macos-26
+    env:
+      CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+      CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+      PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+      TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sync web assets into native projects
+        run: node native/scripts/sync-web.mjs
+      - name: Install Capacitor CLI and iOS platform
+        run: npm install --no-save @capacitor/cli@7 @capacitor/ios@7 @capacitor/core@7
+      - name: Capacitor sync iOS
+        working-directory: native
+        run: npx cap sync ios
+      - name: Import signing certificate and profile
         run: |
           security create-keychain -p actions build.keychain
           security default-keychain -s build.keychain
@@ -64,34 +90,30 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k actions build.keychain
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           echo "$PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/mizan.mobileprovision
-
-      - name: Build + export (signed)
-        if: ${{ inputs.signed }}
-        working-directory: native/ios
-        env:
-          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      - name: Archive and export signed .ipa
         run: |
-          xcodebuild -project MIZAN.xcodeproj -scheme MIZAN \
-            -configuration Release -sdk iphoneos \
+          xcodebuild -project native/ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphoneos \
+            -configuration Release \
             -archivePath build/MIZAN.xcarchive \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
             archive
           cat > ExportOptions.plist <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>method</key><string>development</string>
+            <key>method</key><string>app-store-connect</string>
             <key>teamID</key><string>__TEAM__</string>
           </dict></plist>
           PLIST
           sed -i '' "s/__TEAM__/$TEAM_ID/" ExportOptions.plist
           xcodebuild -exportArchive -archivePath build/MIZAN.xcarchive \
             -exportPath build/export -exportOptionsPlist ExportOptions.plist
-          cp build/export/MIZAN.ipa MIZAN-signed.ipa
-
-      - name: Upload .ipa artifact
+      - name: Upload signed .ipa artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mizan-ios-ipa
-          path: native/ios/*.ipa
+          name: mizan-ios-signed-ipa
+          path: build/export/*.ipa
           if-no-files-found: error

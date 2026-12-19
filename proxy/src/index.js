@@ -1,0 +1,125 @@
+// MIZANK Gemini proxy (Cloudflare Worker)
+// Secret: GEMINI_API_KEY (wrangler secret put GEMINI_API_KEY) — never in code.
+// Optional KV binding: RATE_LIMIT (daily free quota per device). Without KV an
+// in-memory counter is used (best-effort, resets on isolate restart).
+const DEFAULT_MODEL = 'gemini-3.6-flash';
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL]);
+const MAX_BODY_BYTES = 6 * 1024 * 1024;      // whole request
+const MAX_IMAGE_B64_CHARS = 5_500_000;       // ~4MB image
+const MAX_TEXT_CHARS = 20000;
+const memoryCounters = new Map();
+
+function allowedOrigins(env) {
+  return (env.ALLOWED_ORIGINS || 'https://turkik69.github.io,capacitor://localhost,http://localhost,https://localhost')
+    .split(',').map(s => s.trim()).filter(Boolean);
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const ok = allowedOrigins(env).includes(origin);
+  return {
+    'Access-Control-Allow-Origin': ok ? origin : allowedOrigins(env)[0],
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Mizank-Device',
+    'Access-Control-Expose-Headers': 'X-Quota-Limit, X-Quota-Remaining',
+    'Vary': 'Origin'
+  };
+}
+function json(request, env, status, body, extra = {}) {
+  return new Response(JSON.stringify(body), {
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(request, env), ...extra }
+  });
+}
+function arabicError(request, env, status, code, message, extra) {
+  return json(request, env, status, { error: { code, message } }, extra);
+}
+function muscatDate() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date());
+}
+async function quotaCheck(env, deviceId) {
+  const limit = Math.max(1, parseInt(env.FREE_DAILY_LIMIT || '10', 10) || 10);
+  const key = `quota:${muscatDate()}:${deviceId}`;
+  let used = 0;
+  if (env.RATE_LIMIT) used = parseInt((await env.RATE_LIMIT.get(key)) || '0', 10) || 0;
+  else used = memoryCounters.get(key) || 0;
+  return { limit, used, key };
+}
+async function quotaConsume(env, q) {
+  const used = q.used + 1;
+  if (env.RATE_LIMIT) await env.RATE_LIMIT.put(q.key, String(used), { expirationTtl: 172800 });
+  else memoryCounters.set(q.key, used);
+  return { limit: q.limit, used, remaining: Math.max(0, q.limit - used) };
+}
+function validatePayload(payload) {
+  if (!payload || !Array.isArray(payload.contents) || !payload.contents.length || payload.contents.length > 40)
+    return 'صيغة الطلب غير صالحة.';
+  let textChars = 0;
+  for (const turn of payload.contents) {
+    if (!turn || !Array.isArray(turn.parts)) return 'صيغة الطلب غير صالحة.';
+    for (const part of turn.parts) {
+      if (typeof part?.text === 'string') textChars += part.text.length;
+      const inline = part?.inlineData || part?.inline_data;
+      if (inline) {
+        if (!/^image\/(jpeg|png|webp)$/.test(inline.mimeType || inline.mime_type || ''))
+          return 'نوع الصورة غير مدعوم. استخدم JPG أو PNG.';
+        if (typeof inline.data !== 'string' || inline.data.length > MAX_IMAGE_B64_CHARS)
+          return 'الصورة كبيرة جدًا. صغّرها وحاول مرة أخرى.';
+      }
+    }
+  }
+  if (textChars > MAX_TEXT_CHARS) return 'النص طويل جدًا. اختصره وحاول مرة أخرى.';
+  return null;
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    if (url.pathname === '/health') return json(request, env, 200, { ok: true, service: 'mizank-gemini-proxy' });
+    if (request.method !== 'POST' || url.pathname !== '/api/gemini')
+      return arabicError(request, env, 404, 'NOT_FOUND', 'المسار غير موجود.');
+    const origin = request.headers.get('Origin') || '';
+    if (origin && !allowedOrigins(env).includes(origin))
+      return arabicError(request, env, 403, 'ORIGIN_FORBIDDEN', 'هذا النطاق غير مصرّح له باستخدام الخدمة.');
+    if (!env.GEMINI_API_KEY)
+      return arabicError(request, env, 503, 'PROXY_NOT_CONFIGURED', 'خدمة التحليل المجانية غير مهيأة بعد. يمكنك إدخال مفتاح Gemini الخاص بك من الإعدادات.');
+    const deviceId = (request.headers.get('X-Mizank-Device') || '').trim();
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(deviceId))
+      return arabicError(request, env, 400, 'DEVICE_REQUIRED', 'تعذر التعرف على الجهاز. حدّث التطبيق وحاول مرة أخرى.');
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES)
+      return arabicError(request, env, 413, 'TOO_LARGE', 'الطلب كبير جدًا. صغّر الصورة وحاول مرة أخرى.');
+    let body;
+    try { body = JSON.parse(raw); } catch { return arabicError(request, env, 400, 'BAD_JSON', 'صيغة الطلب غير صالحة.'); }
+    const invalid = validatePayload(body.payload);
+    if (invalid) return arabicError(request, env, 400, 'BAD_PAYLOAD', invalid);
+    const model = ALLOWED_MODELS.has(body.model) ? body.model : DEFAULT_MODEL;
+
+    const q = await quotaCheck(env, deviceId);
+    if (q.used >= q.limit) {
+      return arabicError(request, env, 429, 'FREE_LIMIT_REACHED',
+        `وصلت إلى حد التحليل المجاني اليوم (${q.limit} تحليلات). يتجدد الحد غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات للتحليل دون حد.`,
+        { 'X-Quota-Limit': String(q.limit), 'X-Quota-Remaining': '0' });
+    }
+    let upstream;
+    try {
+      upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify(body.payload)
+      });
+    } catch {
+      return arabicError(request, env, 502, 'UPSTREAM_NETWORK', 'تعذر الوصول إلى خدمة التحليل. حاول بعد قليل.');
+    }
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const status = upstream.status;
+      const message = status === 429 ? 'خدمة التحليل مشغولة حاليًا بسبب حد الاستخدام. حاول بعد قليل، أو أدخل مفتاحك الخاص من الإعدادات.'
+        : status >= 500 ? 'خدمة التحليل غير متاحة مؤقتًا. حاول بعد قليل.'
+        : 'تعذر تنفيذ التحليل. حاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.';
+      return arabicError(request, env, status === 429 ? 429 : 502, 'UPSTREAM_ERROR', message);
+    }
+    const quota = await quotaConsume(env, q); // count only successful analyses
+    return json(request, env, 200, data, {
+      'X-Quota-Limit': String(quota.limit), 'X-Quota-Remaining': String(quota.remaining)
+    });
+  }
+};

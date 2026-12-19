@@ -1,0 +1,12 @@
+name = "mizank-gemini-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+
+[vars]
+FREE_DAILY_LIMIT = "10"
+ALLOWED_ORIGINS = "https://turkik69.github.io,capacitor://localhost,http://localhost,https://localhost"
+
+# أنشئ KV ثم فعّل هذا القسم وضع id الحقيقي (انظر README):
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "PUT_KV_NAMESPACE_ID_HERE"

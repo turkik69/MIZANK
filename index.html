@@ -1046,9 +1046,10 @@ body {
       <h3 style="color: var(--accent-emerald); margin-bottom: 12px; font-size:15px; font-weight:800;">إعدادات الذكاء الاصطناعي</h3>
       <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">عند استخدام التحليل أو المساعد، يُرسل وصف الوجبة أو الصورة أو محتوى المحادثة والسياق الصحي اللازم إلى Google Gemini. تبقى السجلات الأساسية على جهازك؛ ويمكنك استخدام الإدخال اليدوي دون الذكاء الاصطناعي.</p>
       <div class="form-group">
-        <label class="form-label">مفتاح API (مطلوب لتفعيل المساعد وتحليل الوجبات)</label>
+        <div id="ai-mode-status" style="font-size:12px; margin-bottom:12px; padding:10px; border-radius:10px; background:rgba(16,185,129,.12);"></div>
+        <label class="form-label">مفتاح API الخاص بك (اختياري — لتجاوز الحد المجاني اليومي)</label>
         <input type="password" id="gemini-key-input" class="form-input" placeholder="AIzaSy... أو AQ...">
-        <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">احصل على مفتاح مجاني من aistudio.google.com/apikey — يُحفظ بمتصفحك فقط. ملاحظة: جوجل أصدرت مؤخراً مفاتيح تبدأ بـ AQ. بدل AIza، وكلاهما يعمل بشكل صحيح مع التطبيق.</p>
+        <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">التحليل يعمل مجانًا عبر خادم مِيزانك بحد يومي. إن أردت تحليلًا دون حد، احصل على مفتاح مجاني من aistudio.google.com/apikey والصقه هنا — يُحفظ بمتصفحك فقط ويُستخدم مباشرة بدل الخادم. ملاحظة: جوجل أصدرت مؤخراً مفاتيح تبدأ بـ AQ. بدل AIza، وكلاهما يعمل بشكل صحيح مع التطبيق.</p>
       </div>
       <div class="form-group">
         <label class="form-label">نموذج Gemini (عدّله هنا لو توقف التحليل مستقبلاً)</label>
@@ -1170,6 +1171,47 @@ const NOTIFICATION_RELAY_URL = 'https://mizank-notify.turki-k69.chatgpt.site';
 // ============ GEMINI API CORE ============
 const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
 const GEMINI_DEPRECATED_MODELS = { 'gemini-3.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-pro': GEMINI_DEFAULT_MODEL, 'gemini-pro': GEMINI_DEFAULT_MODEL };
+// عنوان خادم مِيزانك الوسيط (انظر proxy/README.md). ضع رابط Worker بعد نشره، مثال:
+// 'https://mizank-gemini-proxy.<account>.workers.dev/api/gemini'
+const MIZANK_PROXY_URL = '';
+const MIZANK_FREE_DAILY_LIMIT = 10;
+
+function mizankDeviceId() {
+  let id = safeStorage.getItem('mizankDeviceId');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : 'dev-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+    safeStorage.setItem('mizankDeviceId', id);
+  }
+  return id;
+}
+function proxyQuota() {
+  try {
+    const q = JSON.parse(safeStorage.getItem('mizankProxyQuota') || 'null');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date());
+    if (q && q.date === today) return q;
+  } catch (e) {}
+  return { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date()), limit: MIZANK_FREE_DAILY_LIMIT, remaining: MIZANK_FREE_DAILY_LIMIT };
+}
+function saveProxyQuota(limit, remaining) {
+  const q = { date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date()),
+    limit: Number(limit) || MIZANK_FREE_DAILY_LIMIT, remaining: Math.max(0, Number(remaining) || 0) };
+  safeStorage.setItem('mizankProxyQuota', JSON.stringify(q));
+  renderAiModeStatus();
+}
+function renderAiModeStatus() {
+  const el = document.getElementById('ai-mode-status');
+  if (!el) return;
+  if (geminiSettings().key) {
+    el.textContent = '🔑 الوضع الحالي: مفتاحك الخاص — تحليل دون حد مجاني.';
+  } else if (MIZANK_PROXY_URL) {
+    const q = proxyQuota();
+    el.textContent = q.remaining > 0
+      ? `🆓 الوضع المجاني عبر خادم مِيزانك: باقي ${q.remaining} من ${q.limit} تحليلات اليوم.`
+      : '⚠️ انتهى حد التحليل المجاني اليوم. يتجدد غدًا، أو أدخل مفتاحك الخاص بالأسفل للتحليل دون حد.';
+  } else {
+    el.textContent = '⚠️ خادم التحليل المجاني غير مهيأ بعد في هذه النسخة. أدخل مفتاح Gemini الخاص بك بالأسفل لتفعيل التحليل.';
+  }
+}
 
 function geminiSettings() {
   const key = (safeStorage.getItem('mizankV2GeminiKey') || safeStorage.getItem('healthAppGeminiKey') || '').trim();
@@ -1190,8 +1232,12 @@ function geminiErrorMessage(status, apiMessage) {
 
 async function fetchGeminiWithRetry(payload, override) {
   const { key, model } = override || geminiSettings();
-  if (!key) throw new Error('أضف مفتاح Google Gemini API من الإعدادات ⚙️ أولاً، ثم اضغط «اختبار المفتاح».');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const useProxy = !key && !override;
+  if (useProxy && !MIZANK_PROXY_URL) {
+    throw new Error('خادم التحليل المجاني غير مهيأ بعد في هذه النسخة. أدخل مفتاح Gemini الخاص بك من الإعدادات ⚙️ لتفعيل التحليل، أو استخدم الإدخال اليدوي.');
+  }
+  const url = useProxy ? MIZANK_PROXY_URL
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   let lastError = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     const controller = new AbortController();
@@ -1199,22 +1245,30 @@ async function fetchGeminiWithRetry(payload, override) {
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify(payload),
+        headers: useProxy
+          ? { 'Content-Type': 'application/json', 'X-Mizank-Device': mizankDeviceId() }
+          : { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(useProxy ? { model, payload } : payload),
         signal: controller.signal
       });
+      if (useProxy && res.headers.get('X-Quota-Limit')) {
+        saveProxyQuota(res.headers.get('X-Quota-Limit'), res.headers.get('X-Quota-Remaining'));
+      }
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
-        const err = new Error(geminiErrorMessage(res.status, errorData?.error?.message));
+        const err = new Error(useProxy && errorData?.error?.message
+          ? errorData.error.message
+          : geminiErrorMessage(res.status, errorData?.error?.message));
         err.status = res.status;
+        err.code = errorData?.error?.code;
         throw err;
       }
       return await res.json();
     } catch (err) {
       if (err.name === 'AbortError') err = new Error('انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
-      else if (err instanceof TypeError) err = new Error('تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
+      else if (err instanceof TypeError) err = new Error(useProxy ? 'تعذر الوصول إلى خادم التحليل المجاني. تحقق من اتصال الإنترنت وحاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.' : 'تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
       lastError = err;
-      const retryable = !err.status || err.status === 429 || err.status >= 500;
+      const retryable = err.code !== 'FREE_LIMIT_REACHED' && (!err.status || err.status === 429 || err.status >= 500);
       if (!retryable || attempt === 2) throw err;
       await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
     } finally { clearTimeout(timer); }
@@ -3874,18 +3928,21 @@ function saveApiSettings() {
   if (geminiModel) safeStorage.setItem('mizankV2GeminiModel', geminiModel);
   else safeStorage.removeItem('mizankV2GeminiModel');
 
+  renderAiModeStatus();
   showToast('تم حفظ الإعدادات بنجاح', 'success');
 }
 
 function clearCustomApiKey() {
   safeStorage.removeItem('mizankV2GeminiKey');
   document.getElementById('gemini-key-input').value = '';
-  showToast('تم مسح المفتاح المحفوظ؛ يلزم مفتاح لتفعيل ميزات Gemini', 'info');
+  renderAiModeStatus();
+  showToast('تم مسح المفتاح؛ رجعت إلى الوضع المجاني عبر خادم مِيزانك', 'info');
 }
 
 function loadApiSettingsUI() {
   document.getElementById('gemini-key-input').value = safeStorage.getItem('mizankV2GeminiKey') || safeStorage.getItem('healthAppGeminiKey') || '';
   document.getElementById('gemini-model-input').value = geminiSettings().model;
+  renderAiModeStatus();
 }
 
 // ============ النسخة الاحتياطية — تصدير/استيراد ملف JSON كامل، وتذكير عند دخول يوم جديد ============

@@ -37,10 +37,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Sync web assets into native projects
-        run: node native/scripts/sync-web.mjs
-      - name: Install Capacitor CLI and iOS platform
-        run: npm install --no-save @capacitor/cli@7 @capacitor/ios@7 @capacitor/core@7
+      - name: Install native dependencies
+        working-directory: native
+        run: npm ci
+      - name: Build web assets
+        working-directory: native
+        run: npm run build:web
       - name: Capacitor sync iOS
         working-directory: native
         run: npx cap sync ios
@@ -73,10 +75,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Sync web assets into native projects
-        run: node native/scripts/sync-web.mjs
-      - name: Install Capacitor CLI and iOS platform
-        run: npm install --no-save @capacitor/cli@7 @capacitor/ios@7 @capacitor/core@7
+      - name: Install native dependencies
+        working-directory: native
+        run: npm ci
+      - name: Build web assets
+        working-directory: native
+        run: npm run build:web
       - name: Capacitor sync iOS
         working-directory: native
         run: npx cap sync ios

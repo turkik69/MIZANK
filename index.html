@@ -589,7 +589,7 @@ body {
       <div>
         <div class="screen-kicker">خطة شخصية متدرجة</div>
         <div class="screen-title">🔥 خطة التنشيف</div>
-        <div class="screen-subtitle">خفض الدهون مع الحفاظ على الكتلة العضلية</div>
+        <div class="screen-subtitle">إطار عام لخفض الدهون مع الحفاظ على الكتلة العضلية — إرشاد عام لا وصفة طبية، والأهداف تقديرية تُعدّل بحسب ملفك واستجابتك. إن كنت حاملًا أو قاصرًا أو لديك حالة صحية أو اضطراب أكل، استشر مختصًا قبل اتباع أي خطة.</div>
       </div>
       <button class="icon-btn" onclick="switchScreen('dashboard')">← اليوم</button>
     </div>
@@ -1149,14 +1149,23 @@ const safeStorage = {
     catch (_) { return previewMemoryStorage.has(key) ? previewMemoryStorage.get(key) : null; }
   },
   setItem(key, value) {
-    try { window.localStorage.setItem(key, value); }
-    catch (_) { previewMemoryStorage.set(key, String(value)); }
+    try { window.localStorage.setItem(key, value); return true; }
+    catch (_) {
+      previewMemoryStorage.set(key, String(value));
+      if (!window.__mizankStorageWarned) { window.__mizankStorageWarned = true;
+        setTimeout(() => { try { showToast('مساحة التخزين ممتلئة أو محظورة — صدّر نسخة احتياطية الآن حتى لا تفقد بياناتك', 'warning'); } catch (_) {} }, 500); }
+      return false;
+    }
   },
   removeItem(key) {
     try { window.localStorage.removeItem(key); }
     catch (_) { previewMemoryStorage.delete(key); }
   }
 };
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
 // ============ SERVICE WORKER FOR BACKGROUND NOTIFICATIONS ============
 let swRegistration = null;
@@ -1691,7 +1700,7 @@ function handleMealsSearch() {
   }
 
   if (results.length === 0) {
-    container.innerHTML = `<div class="message-box">ما فيه نتائج مطابقة لـ"${query}" — جرّب كلمة مفتاحية ثانية</div>`;
+    container.innerHTML = `<div class="message-box">ما فيه نتائج مطابقة لـ"${escapeHtml(query)}" — جرّب كلمة مفتاحية ثانية</div>`;
     return;
   }
 
@@ -2762,7 +2771,7 @@ async function handleMealText() {
 
     showMealAnalysis('meal-text-preview', result, 'text');
   } catch (e) {
-    previewDiv.innerHTML = `<div class="message-box error" style="margin-top:10px;">تعذر التحليل: ${e.message}</div>`;
+    previewDiv.innerHTML = `<div class="message-box error" style="margin-top:10px;">تعذر التحليل: ${escapeHtml(e.message)}</div>`;
   }
 }
 
@@ -2810,7 +2819,7 @@ function toggleVoiceRecognition() {
       const result = await analyzeMealTextGemini(transcript);
       showMealAnalysis('voice-transcript-preview', result, 'voice');
     } catch (e) {
-      document.getElementById('voice-transcript-preview').innerHTML = `<div class="message-box error" style="margin-top:10px;">تعذر تحليل الصوت: ${e.message}</div>`;
+      document.getElementById('voice-transcript-preview').innerHTML = `<div class="message-box error" style="margin-top:10px;">تعذر تحليل الصوت: ${escapeHtml(e.message)}</div>`;
     }
     speechRecognition = null;
   };
@@ -2929,7 +2938,7 @@ function lookupBarcodeManual() {
 
 async function lookupBarcode(barcode) {
   const preview = document.getElementById('barcode-result-preview');
-  preview.innerHTML = `<div class="message-box" style="margin-top:10px;">🔍 جاري البحث في Open Food Facts... (${barcode})</div>`;
+  preview.innerHTML = `<div class="message-box" style="margin-top:10px;">🔍 جاري البحث في Open Food Facts... (${escapeHtml(barcode)})</div>`;
 
   const mizoTask = typeof beginMizoAnalysis === 'function' ? beginMizoAnalysis() : null;
   try {
@@ -2937,7 +2946,7 @@ async function lookupBarcode(barcode) {
     const data = await res.json();
 
     if (data.status !== 1 || !data.product) {
-      preview.innerHTML = `<div class="message-box warning" style="margin-top:10px;">لم يتم العثور على منتج بهذا الباركود (${barcode}). يمكن تحليله بكتابة اسمه بالذكاء الاصطناعي.</div>`;
+      preview.innerHTML = `<div class="message-box warning" style="margin-top:10px;">لم يتم العثور على منتج بهذا الباركود (${escapeHtml(barcode)}). يمكن تحليله بكتابة اسمه بالذكاء الاصطناعي.</div>`;
       return;
     }
 
@@ -2958,7 +2967,7 @@ async function lookupBarcode(barcode) {
         fat: mealNumber(nutriments.fat_100g), sugar: mealNumber(nutriments.sugars_100g), fiber: mealNumber(nutriments.fiber_100g) }]
     }, 'barcode');
   } catch (e) {
-    preview.innerHTML = `<div class="message-box error" style="margin-top:10px;">فشل الاتصال: ${e.message}</div>`;
+    preview.innerHTML = `<div class="message-box error" style="margin-top:10px;">فشل الاتصال: ${escapeHtml(e.message)}</div>`;
   } finally {
     if (typeof endMizoAnalysis === 'function') endMizoAnalysis(mizoTask);
   }
@@ -3988,14 +3997,42 @@ function triggerImportBackup() {
 }
 
 function validateBackupData(backup) {
-  if (!backup || typeof backup !== 'object' || (backup.version !== undefined && backup.version !== 1)) return false;
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup)) return false;
+  if (backup.version !== undefined && backup.version !== 1) return false;
   const data = backup.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data) || !data.profile || typeof data.profile !== 'object') return false;
-  if (!Array.isArray(data.meals) || !Array.isArray(data.workouts) || !Array.isArray(data.weights)) return false;
-  if (data.todayOnlyMeals !== undefined && !Array.isArray(data.todayOnlyMeals)) return false;
-  if (data.customMeals !== undefined && !Array.isArray(data.customMeals)) return false;
-  return Number.isFinite(Number(data.profile.currentWeight)) && Number(data.profile.currentWeight) > 0
-    && Number.isFinite(Number(data.profile.height)) && Number(data.profile.height) > 0;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!data.profile || typeof data.profile !== 'object' || Array.isArray(data.profile)) return false;
+  const arrays = ['meals', 'workouts', 'weights', 'todayOnlyMeals', 'customMeals'];
+  for (const key of arrays) {
+    if (data[key] === undefined && !['meals', 'workouts', 'weights'].includes(key)) continue;
+    if (!Array.isArray(data[key]) || data[key].length > 20000) return false;
+    for (const rec of data[key]) {
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+      for (const v of Object.values(rec)) {
+        if (typeof v === 'string' && v.length > 5000) return false;
+        if (typeof v === 'number' && !Number.isFinite(v)) return false;
+      }
+    }
+  }
+  const w = Number(data.profile.currentWeight), h = Number(data.profile.height);
+  if (!Number.isFinite(w) || w < 20 || w > 500) return false;
+  if (!Number.isFinite(h) || h < 80 || h > 260) return false;
+  return true;
+}
+
+function sanitizeImportedData(value, depth = 0) {
+  if (depth > 8) return null;
+  if (Array.isArray(value)) return value.slice(0, 20000).map(v => sanitizeImportedData(v, depth + 1));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(k)) continue;
+      out[k] = sanitizeImportedData(v, depth + 1);
+    }
+    return out;
+  }
+  if (typeof value === 'string') return value.slice(0, 5000);
+  return value;
 }
 
 function handleImportBackup(event) {
@@ -4016,7 +4053,7 @@ function handleImportBackup(event) {
       const confirmed = confirm('استعادة هذي النسخة الاحتياطية سيستبدل كل بياناتك الحالية بالكامل. متابعة؟');
       if (!confirmed) return;
 
-      appState = backup.data;
+      appState = sanitizeImportedData(backup.data);
       saveCurrentUserData();
       updateDashboard();
       renderBackupStatus();

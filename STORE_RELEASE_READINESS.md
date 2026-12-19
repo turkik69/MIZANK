@@ -51,3 +51,10 @@
 - Google Play target API: https://support.google.com/googleplay/android-developer/answer/11926878
 - Google Play personal developer account testing: https://support.google.com/googleplay/android-developer/answer/14151465
 - Gemini API key safety: https://ai.google.dev/gemini-api/docs/api-key
+
+## تحديث 19 ديسمبر 2026
+- Gemini: أُصلح النموذج/المفتاح/الأخطاء، ونُشر وسيط Cloudflare بحد مجاني 10/يوم + مفتاح اختياري، واختُبر تحليل حقيقي. سياسة الخصوصية محدثة بمسار الوسيط ومنشورة: https://turkik69.github.io/MIZANK/privacy.html وأُضيفت صفحة دعم support.html. بريد الدعم ما زال يحتاج تأكيد المطور.
+- سلامة: تعقيم مواضع ديناميكية عبر escapeHtml، تحقق استيراد أشد مع تنظيف مفاتيح خطرة، وتنبيه عربي عند امتلاء التخزين بدل الصمت.
+- الخطة الصحية: أُطّرت كإرشاد عام لا وصفة طبية مع تنبيهات سلامة؛ مراجعة مختص تغذية لم تحدث بعد.
+- مواد المتاجر جاهزة في STORE_LISTING.md. أُضيف إذن POST_NOTIFICATIONS لأندرويد.
+- المتبقي: حسابا مطورين ودفع، تأكيد الهوية/المعرف/بريد الدعم، Mac/Xcode وجهاز Android، بناء وتوقيع واختبار أجهزة، لقطات شاشة حقيقية، TestFlight واختبار Play المغلق (12 مختبرًا/14 يومًا إن انطبق).

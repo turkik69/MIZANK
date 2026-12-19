@@ -1052,13 +1052,15 @@ body {
       </div>
       <div class="form-group">
         <label class="form-label">نموذج Gemini (عدّله هنا لو توقف التحليل مستقبلاً)</label>
-        <input type="text" id="gemini-model-input" class="form-input" placeholder="gemini-3.5-flash">
+        <input type="text" id="gemini-model-input" class="form-input" placeholder="gemini-3.6-flash">
         <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">جوجل تُحدّث أسماء النماذج بين فترة وأخرى — لو ظهرت رسالة "النموذج غير متاح"، حدّث الاسم هنا بدون الحاجة لتعديل الكود.</p>
       </div>
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
         <button class="btn btn-primary" onclick="saveApiSettings()">💾 حفظ الإعدادات</button>
         <button class="btn btn-secondary" onclick="clearCustomApiKey()">🗑️ مسح المفتاح المحفوظ</button>
       </div>
+      <button class="btn btn-cyan" style="width:100%; margin-top:10px;" onclick="testGeminiKey()">🔑 اختبار المفتاح الآن</button>
+      <div id="gemini-test-status" style="font-size:12px; margin-top:8px;"></div>
     </div>
 
     <div class="glass-card settings-backup-card">
@@ -1165,49 +1167,81 @@ if (!window.MizankNative && 'serviceWorker' in navigator) {
 
 const NOTIFICATION_RELAY_URL = 'https://mizank-notify.turki-k69.chatgpt.site';
 
-// ============ GEMINI API CORE WITH EXPONENTIAL BACKOFF ============
-const apiKey = ""; // لا يُضمَّن مفتاح خاص في التطبيق المنشور؛ يُضاف من الإعدادات أو عبر وسيط آمن.
+// ============ GEMINI API CORE ============
+const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+const GEMINI_DEPRECATED_MODELS = { 'gemini-3.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-pro': GEMINI_DEFAULT_MODEL, 'gemini-pro': GEMINI_DEFAULT_MODEL };
 
-async function fetchGeminiWithRetry(payload) {
-  const customKey = safeStorage.getItem('mizankV2GeminiKey') || safeStorage.getItem('healthAppGeminiKey');
-  const keysToTry = (customKey && customKey.trim() !== "") ? [customKey.trim(), apiKey] : [apiKey];
-  const delays = [1000, 2000, 4000, 8000, 16000];
-  const model = safeStorage.getItem('mizankV2GeminiModel') || safeStorage.getItem('healthAppGeminiModel') || 'gemini-3.5-flash';
+function geminiSettings() {
+  const key = (safeStorage.getItem('mizankV2GeminiKey') || safeStorage.getItem('healthAppGeminiKey') || '').trim();
+  let model = (safeStorage.getItem('mizankV2GeminiModel') || safeStorage.getItem('healthAppGeminiModel') || GEMINI_DEFAULT_MODEL).trim();
+  if (GEMINI_DEPRECATED_MODELS[model]) model = GEMINI_DEPRECATED_MODELS[model];
+  return { key, model };
+}
 
+function geminiErrorMessage(status, apiMessage) {
+  const msg = String(apiMessage || '');
+  if (status === 400 && /api key/i.test(msg)) return 'المفتاح غير صالح. تأكد أنك نسخته كاملًا من Google AI Studio دون مسافات.';
+  if (status === 401 || status === 403) return 'رفضت Google المفتاح. قد يكون ملغيًا أو مقيدًا بنطاق/تطبيق آخر؛ أنشئ مفتاحًا جديدًا من aistudio.google.com/apikey وجرّب «اختبار المفتاح».';
+  if (status === 404) return 'النموذج غير متاح لهذا المفتاح. امسح حقل النموذج في الإعدادات ليستخدم التطبيق النموذج الافتراضي الحالي.';
+  if (status === 429) return 'تم تجاوز حد استخدام Gemini مؤقتًا. انتظر قليلًا ثم حاول مرة أخرى.';
+  if (status >= 500) return 'خدمة Gemini غير متاحة مؤقتًا. حاول بعد قليل.';
+  return msg ? `تعذر الاتصال بـ Gemini: ${msg}` : `تعذر الاتصال بـ Gemini (HTTP ${status}).`;
+}
+
+async function fetchGeminiWithRetry(payload, override) {
+  const { key, model } = override || geminiSettings();
+  if (!key) throw new Error('أضف مفتاح Google Gemini API من الإعدادات ⚙️ أولاً، ثم اضغط «اختبار المفتاح».');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   let lastError = null;
-
-  for (const currentKey of keysToTry) {
-    if (!currentKey) continue;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${currentKey}`;
-
-    for (let attempt = 0; attempt <= delays.length; attempt++) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        if (!res.ok) {
-          const errorData = await res.json().catch(() => ({}));
-          const msg = errorData?.error?.message || `HTTP ${res.status}`;
-          throw new Error(msg);
-        }
-
-        return await res.json();
-      } catch (err) {
-        lastError = err;
-        if (attempt < delays.length) {
-          await new Promise(r => setTimeout(r, delays[attempt]));
-        }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        const err = new Error(geminiErrorMessage(res.status, errorData?.error?.message));
+        err.status = res.status;
+        throw err;
       }
-    }
-  }
-
-  if (!lastError) {
-    throw new Error('أضف مفتاح Google Gemini API من الإعدادات ⚙️ أولاً لتفعيل هذه الميزة.');
+      return await res.json();
+    } catch (err) {
+      if (err.name === 'AbortError') err = new Error('انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
+      else if (err instanceof TypeError) err = new Error('تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
+      lastError = err;
+      const retryable = !err.status || err.status === 429 || err.status >= 500;
+      if (!retryable || attempt === 2) throw err;
+      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+    } finally { clearTimeout(timer); }
   }
   throw lastError;
+}
+
+function geminiResponseText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts.filter(part => part.text && !part.thought).map(part => part.text).join('').trim();
+}
+
+async function testGeminiKey() {
+  const status = document.getElementById('gemini-test-status');
+  const key = document.getElementById('gemini-key-input').value.trim();
+  let model = document.getElementById('gemini-model-input').value.trim() || GEMINI_DEFAULT_MODEL;
+  if (GEMINI_DEPRECATED_MODELS[model]) model = GEMINI_DEPRECATED_MODELS[model];
+  if (!key) { status.textContent = '⚠️ أدخل المفتاح أولًا ثم اضغط الاختبار.'; return; }
+  status.textContent = '⏳ جاري اختبار المفتاح…';
+  try {
+    const data = await fetchGeminiWithRetry({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة: جاهز' }] }] }, { key, model });
+    if (!geminiResponseText(data)) throw new Error('وصل رد فارغ من Gemini.');
+    saveApiSettings();
+    status.textContent = `✅ المفتاح يعمل، والنموذج ${model} جاهز. جرّب الآن كتابة وجبة في «ماذا أكلت؟».`;
+  } catch (e) {
+    status.textContent = `❌ ${e.message}`;
+  }
 }
 
 // ============ CATEGORIZED SUGGESTED MEALS (EXPANDED WITH LOCAL DISHES, TOASTS, FRUITS, SWEETS & JUICES) ============
@@ -3393,7 +3427,7 @@ async function handleMealPhoto(event) {
     };
 
     const data = await fetchGeminiWithRetry(payload);
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const text = geminiResponseText(data);
     const result = JSON.parse(text);
 
     lastPhotoAnalysisResult = result;
@@ -3427,7 +3461,7 @@ async function analyzeMealTextGemini(descriptionText) {
   };
 
   const data = await fetchGeminiWithRetry(payload);
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const text = geminiResponseText(data);
   if (!text) throw new Error("استجابة غير مكتملة");
   return JSON.parse(text);
 
@@ -3748,7 +3782,7 @@ async function sendChat() {
     };
 
     const data = await fetchGeminiWithRetry(payload);
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'عذراً، لم أستطع الإجابة.';
+    const reply = geminiResponseText(data) || 'عذراً، لم أستطع الإجابة.';
 
     renderChatMessage('assistant', reply);
     appState.chat.push({ role: 'assistant', content: reply });
@@ -3851,7 +3885,7 @@ function clearCustomApiKey() {
 
 function loadApiSettingsUI() {
   document.getElementById('gemini-key-input').value = safeStorage.getItem('mizankV2GeminiKey') || safeStorage.getItem('healthAppGeminiKey') || '';
-  document.getElementById('gemini-model-input').value = safeStorage.getItem('mizankV2GeminiModel') || safeStorage.getItem('healthAppGeminiModel') || 'gemini-3.5-flash';
+  document.getElementById('gemini-model-input').value = geminiSettings().model;
 }
 
 // ============ النسخة الاحتياطية — تصدير/استيراد ملف JSON كامل، وتذكير عند دخول يوم جديد ============

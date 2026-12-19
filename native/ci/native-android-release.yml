@@ -1,0 +1,60 @@
+name: Android release build
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Sign AAB with release keystore secrets'
+        type: boolean
+        default: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Check signing secrets
+        if: ${{ inputs.signed }}
+        run: |
+          missing=""
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing signing secrets:$missing — see native/CI_SIGNING.md"
+            exit 1
+          fi
+      - name: Install and sync Capacitor
+        working-directory: native
+        run: npm ci && npm run sync
+      - name: Build release AAB (unsigned unless signed=true)
+        working-directory: native/android
+        run: |
+          if [ "${{ inputs.signed }}" = "true" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
+            ./gradlew :app:bundleRelease --no-daemon \
+              -PmizankKeystore=/tmp/release.keystore \
+              -PmizankKeystorePassword="$ANDROID_KEYSTORE_PASSWORD" \
+              -PmizankKeyAlias="$ANDROID_KEY_ALIAS" \
+              -PmizankKeyPassword="$ANDROID_KEY_PASSWORD"
+          else
+            ./gradlew :app:bundleRelease --no-daemon
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mizank-android-aab
+          path: native/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error

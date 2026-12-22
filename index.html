@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" style="background:#070a16">
 <head>
 <meta charset="UTF-8">
 <!-- تثبيت الشاشة وحظر الزووم تماماً -->
@@ -18,13 +18,10 @@
 <title>مِيزانك | تسجيل الوجبات والنشاط</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-
-<!-- Chart.js for analytics -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
-
-<!-- Html5Qrcode Barcode Scanner CDN -->
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<!-- الخطوط تُحمّل دون حجب أول رسم؛ النص يظهر بخط النظام ثم يتبدّل عند وصولها -->
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
+<!-- Chart.js وماسح الباركود يُحمّلان عند الحاجة فقط (loadLibOnce) حتى لا يحجبا إقلاع التطبيق -->
 
 <style>
 /* ================= GLOBAL STYLES & RESET ================= */
@@ -298,6 +295,17 @@ body {
 <link rel="stylesheet" href="./mizo.css?v=6">
 </head>
 <body data-view="setup">
+
+<!-- شاشة إقلاع تُرسم فورًا بدل الصفحة البيضاء، وتختفي عند جاهزية التطبيق -->
+<div id="boot-splash" aria-hidden="true" style="position:fixed;inset:0;z-index:20000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 35%,rgba(124,58,237,.35),transparent 60%),linear-gradient(160deg,#0a0e24,#070a16);color:#fff;font-family:system-ui,-apple-system,sans-serif">
+  <div style="font-size:44px;line-height:1">⚖️</div>
+  <div style="font-size:26px;font-weight:800">مِيزانك</div>
+  <div style="font-size:13px;opacity:.75">لحظة ويفتح…</div>
+</div>
+<script>
+/* حماية: لو تأخر الإقلاع لأي سبب لا تبقى شاشة الإقلاع عالقة */
+setTimeout(function () { var s = document.getElementById('boot-splash'); if (s && !window.__mizankBooted) s.style.display = 'none'; }, 6000);
+</script>
 
 <div id="toast-container" class="toast-container"></div>
 <div id="puppy-safe-area" aria-hidden="true"></div>
@@ -1134,12 +1142,43 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/* مكتبات CDN ثقيلة تُحمّل عند الحاجة فقط، لا عند الإقلاع */
+const lazyLibs = {};
+function loadLibOnce(key, src) {
+  if (!lazyLibs[key]) {
+    lazyLibs[key] = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve();
+      s.onerror = () => { delete lazyLibs[key]; reject(new Error(key)); };
+      document.head.appendChild(s);
+    });
+  }
+  return lazyLibs[key];
+}
+const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js';
+const QR_LIB_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+
 // ============ SERVICE WORKER FOR BACKGROUND NOTIFICATIONS ============
 let swRegistration = null;
 if (!window.MizankNative && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js')
-    .then(reg => { swRegistration = reg; })
-    .catch(() => {});
+  /* التسجيل بعد ظهور الشاشة مباشرة حتى لا ينافس الإقلاع على الشبكة،
+     ولا ينتظر اكتمال تحميل الخطوط والمكتبات */
+  window.__mizankRegisterSw = () => {
+    if (window.__mizankSwRegistering) return;
+    window.__mizankSwRegistering = true;
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => { swRegistration = reg; })
+      .catch(() => {});
+  };
+  window.addEventListener('load', () => window.__mizankRegisterSw());
+  /* التحديثات تصل في الخلفية وتظهر في الفتحة التالية */
+  navigator.serviceWorker.addEventListener('message', event => {
+    if (event.data?.type === 'MIZANK_UPDATE_READY' && !window.__mizankUpdateToast) {
+      window.__mizankUpdateToast = true;
+      try { showToast('وصل تحديث جديد لميزانك — بيظهر في الفتحة الجاية', 'info'); } catch (_) {}
+    }
+  });
 }
 
 const NOTIFICATION_RELAY_URL = 'https://mizank-notify.turki-k69.chatgpt.site';
@@ -1971,7 +2010,9 @@ function ensureTodayWater() {
 }
 
 // ============ INIT ============
-window.addEventListener('load', async () => {
+// الإقلاع عند جاهزية DOM لا عند اكتمال تحميل كل الموارد، حتى لا تعلّق
+// الشاشة البيضاء بانتظار خط أو مكتبة خارجية بطيئة.
+async function bootApp() {
   if (window.MizankNative) await window.MizankNative.hydrate();
   if (window.MizankNative) {
     const description = document.getElementById('notification-description');
@@ -1991,10 +2032,23 @@ window.addEventListener('load', async () => {
     initFastingTimer();
     renderSuggestedMeals();
     startNotificationScheduler();
+    finishBoot();
     return;
   }
   showScreen('setup-screen');
-});
+  finishBoot();
+}
+function finishBoot() {
+  window.__mizankBooted = true;
+  const splash = document.getElementById('boot-splash');
+  if (splash) splash.remove();
+  if (window.__mizankRegisterSw) window.__mizankRegisterSw();
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootApp);
+} else if (document.readyState === 'interactive' || document.readyState === 'complete') {
+  bootApp();
+}
 
 function completeSetup() {
   const name = document.getElementById('setup-name').value.trim() || 'مستخدم ميزانك';
@@ -2772,6 +2826,13 @@ function renderWeekComparison() {
 function initChart() {
   const ctx = document.getElementById('dashboardChart');
   if (!ctx) return;
+  if (typeof Chart === 'undefined') {
+    /* الرسم البياني لا يحجب الإقلاع: يُحمّل في وقت الخمول بعد ظهور الشاشة */
+    const loadChart = () => loadLibOnce('chart', CHART_JS_URL).then(() => initChart()).catch(() => {});
+    if ('requestIdleCallback' in window) requestIdleCallback(loadChart, { timeout: 3000 });
+    else setTimeout(loadChart, 1200);
+    return;
+  }
   if (dashboardChartInstance) dashboardChartInstance.destroy();
 
   const dates = appState.weights.slice(-7).map(w => w.date);
@@ -2911,6 +2972,7 @@ async function startBarcodeScanner() {
 
   try {
     if (!html5QrCode) {
+      await loadLibOnce('qr', QR_LIB_URL);
       html5QrCode = new Html5Qrcode("barcode-reader");
     }
 
@@ -2968,11 +3030,11 @@ async function handleBarcodeImageUpload(event) {
   const preview = document.getElementById('barcode-result-preview');
   preview.innerHTML = '<div class="message-box" style="margin-top:10px;">🔍 جاري فحص الباركود...</div>';
 
-  if (!html5QrCode) {
-    html5QrCode = new Html5Qrcode("barcode-reader");
-  }
-
   try {
+    if (!html5QrCode) {
+      await loadLibOnce('qr', QR_LIB_URL);
+      html5QrCode = new Html5Qrcode("barcode-reader");
+    }
     const result = await html5QrCode.scanFileV2(file, true);
     const decodedText = result.decodedText;
     document.getElementById('barcode-input').value = decodedText;
@@ -4353,10 +4415,10 @@ function acceptCuttingAdjustment() {
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
 </script>
-<script src="./meal-tools.js?v=4"></script>
-<script src="./mizo.js?v=5"></script>
-<script src="./mizo-audio.js?v=1"></script>
-<script src="./puppy.js?v=5"></script>
+<script defer src="./meal-tools.js?v=4"></script>
+<script defer src="./mizo.js?v=5"></script>
+<script defer src="./mizo-audio.js?v=1"></script>
+<script defer src="./puppy.js?v=5"></script>
 </body>
 </html>
 

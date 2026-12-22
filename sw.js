@@ -3,9 +3,10 @@ const DB_NAME = 'mizank-notifications';
 const DB_VERSION = 1;
 const STORE = 'state';
 
-/* ذاكرة هيكل التطبيق للإقلاع دون اتصال (نسخة الويب). الشبكة أولًا للصفحات
-   حتى لا يعلق المستخدم على نسخة قديمة، والذاكرة بديل عند انقطاع الاتصال. */
-const SHELL_CACHE = 'mizank-shell-v5';
+/* ذاكرة هيكل التطبيق للإقلاع الفوري (نسخة الويب): الكاش أولًا مع تحديث
+   خلفي (stale-while-revalidate) حتى لا ينتظر الفتح الشبكة أبدًا،
+   والتحديثات تظهر في الفتحة التالية مع تنبيه داخل التطبيق. */
+const SHELL_CACHE = 'mizank-shell-v6';
 const SHELL_FILES = ['./', './index.html', './privacy.html', './support.html',
   './identity.css', './review.css', './meal-tools.css', './mizo.css',
   './meal-tools.js', './mizo.js', './mizo-audio.js', './puppy.js',
@@ -27,22 +28,40 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  /* مفتاح موحّد بلا سلسلة استعلام حتى تُستبدل النسخة عند تحديث ?v= */
+  const key = url.origin + url.pathname;
   event.respondWith((async () => {
-    try {
-      const response = await fetch(request);
+    const cache = await caches.open(SHELL_CACHE);
+    const cached = await cache.match(key);
+    const network = fetch(request).then(async response => {
       if (response.ok) {
-        const cache = await caches.open(SHELL_CACHE);
-        cache.put(request, response.clone()).catch(() => {});
+        if (request.mode === 'navigate' && cached) {
+          /* تنبيه التطبيق إن وصل تحديث للصفحة في الخلفية */
+          try {
+            const [freshText, cachedText] = await Promise.all([response.clone().text(), cached.clone().text()]);
+            if (freshText !== cachedText) {
+              const clients = await self.clients.matchAll({ type: 'window' });
+              clients.forEach(client => client.postMessage({ type: 'MIZANK_UPDATE_READY' }));
+            }
+          } catch (_) {}
+        }
+        cache.put(key, response.clone()).catch(() => {});
       }
       return response;
-    } catch (_) {
-      const cached = await caches.match(request, { ignoreSearch: true });
-      if (cached) return cached;
+    });
+    if (cached) {
+      /* فتح فوري من الكاش، والتحديث يجري في الخلفية */
+      event.waitUntil(network.catch(() => {}));
+      return cached;
+    }
+    try {
+      return await network;
+    } catch (err) {
       if (request.mode === 'navigate') {
-        const shell = await caches.match('./index.html');
+        const shell = await cache.match(new URL('./index.html', self.location.href).href);
         if (shell) return shell;
       }
-      throw _;
+      throw err;
     }
   })());
 });

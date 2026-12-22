@@ -5,7 +5,7 @@ const STORE = 'state';
 
 /* ذاكرة هيكل التطبيق للإقلاع دون اتصال (نسخة الويب). الشبكة أولًا للصفحات
    حتى لا يعلق المستخدم على نسخة قديمة، والذاكرة بديل عند انقطاع الاتصال. */
-const SHELL_CACHE = 'mizank-shell-v2';
+const SHELL_CACHE = 'mizank-shell-v3';
 const SHELL_FILES = ['./', './index.html', './privacy.html', './support.html',
   './identity.css', './review.css', './meal-tools.css', './mizo.css',
   './meal-tools.js', './mizo.js', './mizo-audio.js', './puppy.js',

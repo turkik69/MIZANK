@@ -563,3 +563,22 @@ body[data-view="settings"],body[data-view="more"],body[data-view="chat"]{backgro
   .fasting-time-stats{grid-template-columns:1fr}.water-progress-card>div:last-child{grid-template-columns:1fr!important}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* ===== تثبيت الشاشة كتطبيق حقيقي (2026-12-22) =====
+   لا تكبير عند التركيز على خانات الكتابة، ولا اهتزاز أثناء القراءة:
+   - خط كل حقول الإدخال 16px على الأقل حتى لا يكبّر iOS تلقائيًا عند التركيز.
+   - touch-action يسمح بالتمرير فقط ويمنع تكبير القرص والنقر المزدوج.
+   - ارتفاع ثابت svh بدل dvh المتغير مع شريط أدوات سفاري أثناء التمرير. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body,.main-container{touch-action:pan-x pan-y;overscroll-behavior:contain}
+input,select,textarea{font-size:16px!important}
+.form-input,.form-select,textarea{transition:border-color .2s ease,box-shadow .2s ease,background-color .2s ease!important}
+html,body{height:100svh;min-height:100svh}
+body{min-height:100svh}
+.main-container{min-height:0;height:auto}
+#setup-screen{min-height:100svh}
+#chat-screen{min-height:calc(100svh - 100px)}
+.chat-shell{height:calc(100svh - 260px)}
+@media(max-width:520px){.chat-shell{height:calc(100svh - 250px)}}
+.modal-card{max-height:85svh}
+.glass-card,.metric-card{transition:none!important}

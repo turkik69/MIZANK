@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <!-- تثبيت الشاشة وحظر الزووم تماماً -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="description" content="ميزانك: تسجيل الوجبات والماء والنشاط والوزن مع تقديرات تقريبية للتتبع الشخصي. ليس بديلًا عن الاستشارة الطبية.">
 <meta name="theme-color" content="#7c3aed">
 <meta name="mobile-web-app-capable" content="yes">
@@ -293,7 +293,7 @@ body {
 @media(min-width:640px){.cutting-food-grid{grid-template-columns:repeat(3,1fr)}.cutting-kpi-grid{grid-template-columns:repeat(4,1fr)}}
 
 </style>
-<link rel="stylesheet" href="./review.css?v=8">
+<link rel="stylesheet" href="./review.css?v=9">
 <link rel="stylesheet" href="./meal-tools.css?v=4">
 <link rel="stylesheet" href="./mizo.css?v=6">
 </head>
@@ -798,7 +798,7 @@ body {
       <button id="fasting-edit-start-toggle" style="display:none; background:none; border:none; color:var(--accent-cyan); font-size:11px; text-decoration:underline; cursor:pointer; margin:0 auto 12px; display:block;" onclick="toggleFastingStartEdit()">✏️ نسيت تفعّل الصيام بوقته الصحيح؟ عدّله من هنا</button>
       <div id="fasting-edit-start-wrap" style="display:none; margin-bottom:15px; background:rgba(255,255,255,0.05); border-radius:12px; padding:12px;">
         <label class="form-label" style="font-size:11px;">وقت بداية الصيام الفعلي</label>
-        <input type="datetime-local" id="fasting-edit-start-input" class="form-input" style="font-size:14px;">
+        <input type="datetime-local" id="fasting-edit-start-input" class="form-input">
         <button class="btn btn-secondary" style="margin-top:8px; width:100%;" onclick="saveEditedFastingStart()">✅ حفظ الوقت الصحيح</button>
       </div>
 
@@ -4265,7 +4265,11 @@ function acceptCuttingAdjustment() {
   renderCuttingPlan();
   showToast('تم اعتماد التعديل الجديد للخطة','success');
 }
-
+</script>
+<script>
+/* تثبيت الشاشة كتطبيق: منع تكبير القرص على iOS دون منع التمرير */
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
 </script>
 <script src="./meal-tools.js?v=4"></script>
 <script src="./mizo.js?v=5"></script>

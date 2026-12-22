@@ -1313,10 +1313,11 @@ async function fetchGeminiWithRetry(payload, override) {
     // Leave time for the other route when one exists.
     return await fetchGeminiRoute(payload, primary, Date.now() + (secondary ? 35000 : 50000));
   } catch (err) {
-    // A dropped connection to the proxy (no HTTP answer) is worth one retry
-    // for free-mode users who have no second route.
-    if (!secondary && primary.type === 'proxy' && err.retryableRoute && !err.status) {
-      await new Promise(r => setTimeout(r, 1500));
+    // A dropped connection or a full overload cycle at the proxy is worth
+    // one fresh retry for free-mode users who have no second route.
+    if (!secondary && primary.type === 'proxy' && err.retryableRoute
+        && (!err.status || err.status >= 500)) {
+      await new Promise(r => setTimeout(r, 2000));
       return fetchGeminiRoute(payload, primary, Date.now() + 45000);
     }
     const canFallBack = secondary && err.retryableRoute

@@ -10,8 +10,8 @@
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const FALLBACK_MODELS = ['gemini-3.6-flash']; // 2.5 models return 404 for this key (live 2026-12-22)
 const ALLOWED_MODELS = new Set([DEFAULT_MODEL, ...FALLBACK_MODELS]);
-const UPSTREAM_DEADLINE_MS = 35000;  // whole chain, inside the app timeout
-const ATTEMPT_TIMEOUT_MS = 15000;    // per model attempt
+const UPSTREAM_DEADLINE_MS = 25000;  // whole chain, inside the app timeout
+const ATTEMPT_TIMEOUT_MS = 12000;    // per model attempt
 const MAX_BODY_BYTES = 6 * 1024 * 1024;      // whole request
 const MAX_IMAGE_B64_CHARS = 5_500_000;       // ~4MB image
 const MAX_TEXT_CHARS = 20000;

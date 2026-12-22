@@ -1196,7 +1196,7 @@ function geminiSettings() {
   return { key, model };
 }
 
-const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+const GEMINI_FALLBACK_MODELS = ['gemini-3.6-flash']; // 2.5 models return 404 for current keys
 function geminiErrorMessage(status, apiMessage, quotaId) {
   const msg = String(apiMessage || '');
   if (status === 400 && /api key/i.test(msg)) return 'المفتاح غير صالح. تأكد أنك نسخته كاملًا من Google AI Studio دون مسافات.';
@@ -1313,6 +1313,12 @@ async function fetchGeminiWithRetry(payload, override) {
     // Leave time for the other route when one exists.
     return await fetchGeminiRoute(payload, primary, Date.now() + (secondary ? 35000 : 50000));
   } catch (err) {
+    // A dropped connection to the proxy (no HTTP answer) is worth one retry
+    // for free-mode users who have no second route.
+    if (!secondary && primary.type === 'proxy' && err.retryableRoute && !err.status) {
+      await new Promise(r => setTimeout(r, 1500));
+      return fetchGeminiRoute(payload, primary, Date.now() + 45000);
+    }
     const canFallBack = secondary && err.retryableRoute
       && err.code !== 'FREE_LIMIT_REACHED';
     if (!canFallBack) throw err;

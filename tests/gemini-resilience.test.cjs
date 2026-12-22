@@ -35,7 +35,7 @@ test('own key walks lite-first chain on 503 then falls back to proxy', async () 
   assert.match(googleCalls[0].url, /gemini-3\.5-flash-lite/); // lite first despite saved 3.6
   assert.equal(googleCalls[0].body.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
   assert.equal(calls.filter(c => c.url.includes('workers.dev')).length, 1); // one proxy attempt
-  assert.equal(calls.length, 5); // 4 models once each + proxy, no blind retries
+  assert.equal(calls.length, 3); // lite + 3.6 once each + proxy, no blind retries
 });
 
 test('proxy route is a single app attempt and surfaces free-limit code', async () => {
@@ -57,7 +57,7 @@ test('proxy route is a single app attempt and surfaces free-limit code', async (
 test('proxy source falls through on 5xx and leads with flash-lite', () => {
   const src = fs.readFileSync('proxy/src/index.js', 'utf8');
   assert.match(src, /DEFAULT_MODEL = 'gemini-3\.5-flash-lite'/);
-  assert.match(src, /upstream\.status === 404 \|\| upstream\.status >= 500\) continue/);
+  assert.match(src, /upstream\.status >= 500\) \{ lastRetryableStatus/);
   assert.doesNotMatch(src, /attempt < 2/);
   assert.match(src, /thinkingLevel: 'minimal'/);
 });

@@ -8,7 +8,7 @@
 // 3.6 stays in the chain as a later fallback. Free-tier quota is per model
 // per project, so walking the chain also escapes a single model's quota.
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+const FALLBACK_MODELS = ['gemini-3.6-flash']; // 2.5 models return 404 for this key (live 2026-12-22)
 const ALLOWED_MODELS = new Set([DEFAULT_MODEL, ...FALLBACK_MODELS]);
 const UPSTREAM_DEADLINE_MS = 35000;  // whole chain, inside the app timeout
 const ATTEMPT_TIMEOUT_MS = 15000;    // per model attempt
@@ -150,27 +150,47 @@ export default {
         { 'X-Quota-Limit': String(q.limit), 'X-Quota-Remaining': '0' });
     }
     // Lite first even if an older app version asks for the overloaded model.
+    // Overload (503) is transient, so cycle the short chain with backoff
+    // inside the deadline; quota-daily and 404 mark a model dead for this
+    // request instead of retrying it.
     const chain = [...new Set([DEFAULT_MODEL, model, ...FALLBACK_MODELS])];
     const deadline = Date.now() + UPSTREAM_DEADLINE_MS;
     let upstream = null, data = {}, usedModel = chain[0], lastQuota = null;
-    for (const candidate of chain) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 1500) break;
-      let attempt = await callModel(env, candidate,
-        payloadForModel(body.payload, candidate), Math.min(ATTEMPT_TIMEOUT_MS, remaining));
-      // A model that rejects the thinking knob gets one retry without it.
-      if (attempt.res?.status === 400 && /thinking/i.test(attempt.data?.error?.message || '')
-          && deadline - Date.now() > 1500) {
-        attempt = await callModel(env, candidate,
-          payloadForModel(body.payload, candidate, false),
-          Math.min(ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
+    let lastRetryableStatus = 0;
+    const dead = new Set();
+    outer:
+    for (let round = 0; round < 3; round++) {
+      if (round > 0) await new Promise(r => setTimeout(r, 1000 * round));
+      for (const candidate of chain) {
+        if (dead.has(candidate)) continue;
+        const remaining = deadline - Date.now();
+        if (remaining <= 1500) break outer;
+        let attempt = await callModel(env, candidate,
+          payloadForModel(body.payload, candidate), Math.min(ATTEMPT_TIMEOUT_MS, remaining));
+        // A model that rejects the thinking knob gets one retry without it.
+        if (attempt.res?.status === 400 && /thinking/i.test(attempt.data?.error?.message || '')
+            && deadline - Date.now() > 1500) {
+          attempt = await callModel(env, candidate,
+            payloadForModel(body.payload, candidate, false),
+            Math.min(ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
+        }
+        upstream = attempt.res; data = attempt.data;
+        if (!upstream) { lastRetryableStatus = 503; continue; } // network/timeout: next model/round
+        if (upstream.ok) { usedModel = candidate; break outer; }
+        if (upstream.status === 429) {
+          lastQuota = quotaInfo(data); lastRetryableStatus = 429;
+          if (lastQuota.daily) dead.add(candidate);
+          continue;
+        }
+        if (upstream.status === 404) { dead.add(candidate); continue; }
+        if (upstream.status >= 500) { lastRetryableStatus = upstream.status; continue; }
+        break outer; // other errors (400/401/403) will not heal by switching models
       }
-      upstream = attempt.res; data = attempt.data;
-      if (!upstream) continue; // network/timeout: next model, never break the chain
-      if (upstream.ok) { usedModel = candidate; break; }
-      if (upstream.status === 429) { lastQuota = quotaInfo(data); continue; } // per-model quota: next model
-      if (upstream.status === 404 || upstream.status >= 500) continue; // unavailable/overloaded: next model
-      break; // other errors (400/401/403) will not heal by switching models
+      if (dead.size >= chain.length) break;
+    }
+    // Prefer reporting the transient overload/quota over a dead model's 404.
+    if (upstream && !upstream.ok && upstream.status === 404 && lastRetryableStatus) {
+      upstream = { ok: false, status: lastRetryableStatus };
     }
     if (!upstream) {
       return arabicError(request, env, 502, 'UPSTREAM_NETWORK', 'تعذر الوصول إلى خدمة التحليل. حاول بعد قليل، أو استخدم الإدخال اليدوي.');

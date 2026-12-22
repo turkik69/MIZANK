@@ -3,24 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <!-- تثبيت الشاشة وحظر الزووم تماماً -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="ميزانك: تسجيل الوجبات والماء والنشاط والوزن مع تقديرات تقريبية للتتبع الشخصي. ليس بديلًا عن الاستشارة الطبية.">
 <meta name="theme-color" content="#7c3aed">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="ميزانك الجديد">
+<meta name="apple-mobile-web-app-title" content="ميزانك">
 
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
 <link rel="apple-touch-icon" href="./icon-180.png">
 
-<title>مِيزانك الجديد | يومك الصحي</title>
+<title>مِيزانك | تسجيل الوجبات والنشاط</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 
 <!-- Chart.js for analytics -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
 
 <!-- Html5Qrcode Barcode Scanner CDN -->
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -325,7 +326,8 @@ body {
       <div style="text-align:center; margin-bottom:20px;">
         <span class="setup-badge">إعداد شخصي · مرة واحدة</span>
         <h1 class="screen-title" id="setup-title" style="justify-content: center;">لنضبط ميزانك</h1>
-        <p class="screen-subtitle" id="setup-subtitle">أدخل قياساتك لنحسب هدفك اليومي ونبني تجربتك الخاصة</p>
+        <p class="screen-subtitle" id="setup-subtitle">أدخل قياساتك لتقدير هدف يومي تقريبي يساعدك على التتبع</p>
+        <p style="font-size:12px;line-height:1.9;color:var(--text-secondary);margin-top:10px;">ميزانك أداة تسجيل وتقدير للبالغين، وليس بديلًا عن الطبيب ولا يشخّص أو يعالج أي حالة. إن كنتِ حاملًا أو مرضعة، أو لديك سكري أو حالة صحية، أو تتناول أدوية، أو لديك تاريخ مع اضطرابات الأكل، فاستشر مختصًا صحيًا قبل تغيير غذائك أو نشاطك أو اتباع صيام أو خطة خفض وزن.</p>
       </div>
 
       <div class="form-group">
@@ -335,8 +337,8 @@ body {
       
       <div class="setup-grid setup-grid-two">
         <div class="form-group">
-          <label class="form-label">العمر (سنة)</label>
-          <input type="number" id="setup-age" class="form-input" min="12" max="100" placeholder="25">
+          <label class="form-label">العمر (18 سنة فأكثر)</label>
+          <input type="number" id="setup-age" class="form-input" min="18" max="100" placeholder="25">
         </div>
         <div class="form-group">
           <label class="form-label">الجنس</label>
@@ -366,7 +368,7 @@ body {
       <div class="form-group">
         <label class="form-label">الهدف الرئيسي</label>
         <select id="setup-goal" class="form-select">
-          <option value="lose">🔥 خسارة الوزن وحرق الدهون</option>
+          <option value="lose">خفض الوزن تدريجيًا</option>
           <option value="gain">💪 زيادة الوزن والكتلة العضلية</option>
           <option value="maintain">⚖️ الحفاظ على الوزن الحالي</option>
         </select>
@@ -385,7 +387,7 @@ body {
         <div>
         <div class="screen-kicker">مِيزانك · يومك الصحي</div>
         <div class="screen-title" id="user-welcome">مرحباً بك 👋</div>
-        <div class="screen-subtitle">تقدّم هادئ، نتيجة تدوم</div>
+        <div class="screen-subtitle">خطوات صغيرة، تتبّع هادئ</div>
         </div>
       </div>
       <button class="header-avatar" onclick="switchScreen('settings')" aria-label="فتح ملفي">م</button>
@@ -441,12 +443,12 @@ body {
 
 
     <div class="glass-card cutting-plan-card" id="cutting-plan-card" onclick="switchScreen('cutting')">
-      <div class="cutting-plan-head"><b>🔥 خطة التنشيف · 12 أسبوعًا</b><span id="cutting-summary-week">الأسبوع 1 / 12</span></div>
+      <div class="cutting-plan-head"><b>خطة إرشادية · 12 أسبوعًا</b><span id="cutting-summary-week">الأسبوع 1 / 12</span></div>
       <div class="cutting-progress"><i id="cutting-summary-progress"></i></div>
       <div class="cutting-mini-grid">
-        <div class="cutting-mini"><small>السعرات</small><b id="cutting-summary-cal">2050</b></div>
-        <div class="cutting-mini"><small>البروتين</small><b id="cutting-summary-protein">150 غ</b></div>
-        <div class="cutting-mini"><small>الهدف</small><b id="cutting-summary-goal">75–77 كغ</b></div>
+        <div class="cutting-mini"><small>السعرات</small><b id="cutting-summary-cal">—</b></div>
+        <div class="cutting-mini"><small>البروتين</small><b id="cutting-summary-protein">—</b></div>
+        <div class="cutting-mini"><small>الهدف</small><b id="cutting-summary-goal">—</b></div>
       </div>
       <div style="margin-top:11px;font-size:10px;color:var(--text-secondary);">اضغط لفتح الخطة اليومية والتحليل الأسبوعي ‹</div>
     </div>
@@ -514,32 +516,32 @@ body {
 
     <!-- Metabolism Support Guidance -->
     <div class="glass-card">
-      <h3 style="font-size:14px; font-weight:800; color:#fff; margin-bottom:4px;">⚡ دعم عملية الحرق الأيضي</h3>
-      <p style="font-size:11px; color:var(--text-secondary); margin-bottom:12px;">لا يوجد "طعام يحرق الدهون" سحرياً — هذي عادات مثبتة علمياً تدعم معدل حرقك فعلياً</p>
+      <h3 style="font-size:14px; font-weight:800; color:#fff; margin-bottom:4px;">عادات عامة لليوم</h3>
+      <p style="font-size:11px; color:var(--text-secondary); margin-bottom:12px;">لا يوجد طعام واحد يغيّر وزنك وحده؛ هذه معلومات عامة عن العادات، وتأثيرها يختلف من شخص لآخر.</p>
       <div id="metabolism-tip-display" style="margin-bottom:10px;"></div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <div class="message-box" style="border-right-color: var(--accent-emerald);">
           <strong>🥩 بروتين كافٍ بكل وجبة</strong><br>
-          <span style="font-size:12px; color:var(--text-secondary);">هضم البروتين وحده يستهلك 20-30% من سعراته (مقابل 5-10% للكارب) — أعلى "تأثير حراري" بين كل العناصر الغذائية</span>
+          <span style="font-size:12px; color:var(--text-secondary);">البروتين يساعد كثيرين على الشبع، وإدراجه في الوجبات قد يسهّل الالتزام بهدفك اليومي.</span>
         </div>
         <div class="message-box" style="border-right-color: var(--accent-cyan);">
           <strong>🏋️ تمارين المقاومة، لا الكارديو فقط</strong><br>
-          <span style="font-size:12px; color:var(--text-secondary);">العضلات تحرق سعرات أكثر من الدهون حتى وأنت مرتاح — بناء كتلة عضلية يرفع معدل حرقك الأساسي بشكل مستمر</span>
+          <span style="font-size:12px; color:var(--text-secondary);">تمارين المقاومة المناسبة لمستواك تدعم القوة واللياقة العامة؛ ابدأ تدريجيًا وتوقف عند الألم.</span>
         </div>
         <div class="message-box" style="border-right-color: var(--accent-amber);">
           <strong>🚶 الحركة اليومية خارج التمرين (NEAT)</strong><br>
-          <span style="font-size:12px; color:var(--text-secondary);">المشي، الوقوف، حتى الحركة العشوائية اليومية تجمع سعرات محروقة أكثر مما يُقدَّر عادة — لا تعتمد على جلسة التمرين فقط</span>
+          <span style="font-size:12px; color:var(--text-secondary);">الحركة اليومية كالمشي والوقوف تضيف إلى نشاطك العام بجانب أي تمرين.</span>
         </div>
         <div class="message-box" style="border-right-color: var(--accent-purple);">
           <strong>⚠️ لا تقلل سعراتك بشكل قاسٍ</strong><br>
-          <span style="font-size:12px; color:var(--text-secondary);">عجز كبير جداً لفترة طويلة يخلي الجسم "يبطّئ" حرقه دفاعياً (Adaptive Thermogenesis) — عجز معتدل ومستمر أفضل من عجز قاسٍ متقطع</span>
+          <span style="font-size:12px; color:var(--text-secondary);">التقليل الشديد للسعرات قد يسبب تعبًا وجوعًا وصعوبة في الالتزام؛ التغيير التدريجي أيسر عادة، وراجع مختصًا إن شعرت بأعراض.</span>
         </div>
         <div class="message-box" style="border-right-color: var(--accent-coral);">
           <strong>😴 النوم الكافي</strong><br>
-          <span style="font-size:12px; color:var(--text-secondary);">قلة النوم تربك هرمونات الجوع (الجريلين واللبتين) وترتبط بضعف التحكم الأيضي — 7-9 ساعات هدف واقعي لمعظم البالغين</span>
+          <span style="font-size:12px; color:var(--text-secondary);">النوم الكافي يساعد كثيرين على تنظيم الشهية والطاقة خلال اليوم.</span>
         </div>
       </div>
-      <p style="font-size:10px; color:var(--text-muted); margin-top:10px;">* الفروقات الفردية بمعدل الحرق تُعزى غالباً للكتلة العضلية والنشاط اليومي، مو "أطعمة سحرية" — أي مصدر يوعدك بحرق سريع من طعام واحد غير دقيق علمياً</p>
+      <p style="font-size:10px; color:var(--text-muted); margin-top:10px;">* معلومات عامة للتثقيف فقط، وليست نصيحة طبية شخصية.</p>
     </div>
 
     <!-- Achievement Badges Card -->
@@ -587,9 +589,9 @@ body {
   <div id="cutting-screen" class="screen">
     <div class="screen-header">
       <div>
-        <div class="screen-kicker">خطة شخصية متدرجة</div>
-        <div class="screen-title">🔥 خطة التنشيف</div>
-        <div class="screen-subtitle">إطار عام لخفض الدهون مع الحفاظ على الكتلة العضلية — إرشاد عام لا وصفة طبية، والأهداف تقديرية تُعدّل بحسب ملفك واستجابتك. إن كنت حاملًا أو قاصرًا أو لديك حالة صحية أو اضطراب أكل، استشر مختصًا قبل اتباع أي خطة.</div>
+        <div class="screen-kicker">إرشاد عام للبالغين</div>
+        <div class="screen-title">خطة 12 أسبوعًا</div>
+        <div class="screen-subtitle">إطار عام لتنظيم العادات — إرشاد عام لا وصفة طبية ولا وعد بنتيجة، والأرقام تقديرية من ملفك. لا تتبعها إن كنتِ حاملًا أو مرضعة، أو لديك سكري أو حالة صحية أو تتناول أدوية أو لديك اضطراب أكل، إلا بعد استشارة مختص صحي. توقف وراجع مختصًا عند دوخة أو إغماء أو ألم أو تعب غير معتاد.</div>
       </div>
       <button class="icon-btn" onclick="switchScreen('dashboard')">← اليوم</button>
     </div>
@@ -597,16 +599,16 @@ body {
     <section class="cutting-hero">
       <div class="cutting-row"><div><small style="color:#b9f227;font-weight:800;" id="cutting-stage-name">مرحلة التهيئة</small><h2 style="font-size:20px;margin-top:3px;">12 أسبوعًا بخطوات ثابتة</h2></div><b id="cutting-status-badge" style="font-size:11px;color:#10b981;">المسار مناسب</b></div>
       <div class="cutting-week-ring" id="cutting-week-ring" style="--cut-progress:8.3%"><div><b id="cutting-week-number">1</b><small>من 12 أسبوعًا</small></div></div>
-      <div class="cutting-goal-line"><b id="cutting-current-weight">79.7</b><i style="--goal-progress:0%" id="cutting-goal-progress"></i><b id="cutting-target-weight">76</b><small>كغ</small></div>
+      <div class="cutting-goal-line"><b id="cutting-current-weight">—</b><i style="--goal-progress:0%" id="cutting-goal-progress"></i><b id="cutting-target-weight">—</b><small>كغ</small></div>
     </section>
 
     <div class="glass-card">
       <div class="cutting-section-title">هدف اليوم</div>
       <div class="cutting-kpi-grid">
-        <div class="cutting-kpi"><small>السعرات</small><b id="cutting-calories">2050</b></div>
-        <div class="cutting-kpi"><small>البروتين</small><b id="cutting-protein">150 غ</b></div>
-        <div class="cutting-kpi"><small>الكربوهيدرات</small><b id="cutting-carbs">220 غ</b></div>
-        <div class="cutting-kpi"><small>الدهون</small><b id="cutting-fats">65 غ</b></div>
+        <div class="cutting-kpi"><small>السعرات</small><b id="cutting-calories">—</b></div>
+        <div class="cutting-kpi"><small>البروتين</small><b id="cutting-protein">—</b></div>
+        <div class="cutting-kpi"><small>الكربوهيدرات</small><b id="cutting-carbs">—</b></div>
+        <div class="cutting-kpi"><small>الدهون</small><b id="cutting-fats">—</b></div>
       </div>
       <div style="margin-top:12px;font-size:11px;color:var(--text-secondary);" id="cutting-today-note">يُعدل الهدف فقط بعد تحليل أسبوعي، وليس بسبب تغير يوم واحد.</div>
     </div>
@@ -651,7 +653,7 @@ body {
 
     <div class="glass-card">
       <div class="cutting-section-title">تحليل الأسبوع</div>
-      <div class="cutting-analysis" id="cutting-analysis">أكمل أول تقييم أسبوعي ليبدأ التحليل الذكي.</div>
+      <div class="cutting-analysis" id="cutting-analysis">أكمل أول تقييم أسبوعي لتظهر مقارنة الأسبوع.</div>
       <div id="cutting-adjust-wrap" style="display:none;margin-top:12px;">
         <button class="btn btn-cyan" id="cutting-adjust-btn" onclick="acceptCuttingAdjustment()">اعتماد التعديل المقترح</button>
       </div>
@@ -688,7 +690,7 @@ body {
         <button class="btn btn-primary" onclick="handleMealText()">تحليل وتسجيل <span>←</span></button>
         <button class="meal-manual-btn" onclick="openManualMealModal()">إدخال يدوي</button>
       </div>
-      <div id="meal-text-preview"></div>
+      <p class="meal-external-disclosure">بالضغط على «تحليل وتسجيل» يُرسل وصف الوجبة إلى Google Gemini (عبر خادم ميزانك الوسيط بحد مجاني، أو مباشرة بمفتاحك إن أدخلته) لتقدير السعرات والمكونات. التقدير تقريبي فراجعه قبل الاعتماد. «إدخال يدوي» لا يرسل شيئًا.</p><div id="meal-text-preview"></div>
     </section>
 
     <div class="meal-section-label"><span>طرق تسجيل أخرى</span><small>افتح الطريقة التي تحتاجها فقط</small></div>
@@ -753,7 +755,8 @@ body {
       <div>
         <div class="screen-kicker">روتينك اليومي</div>
         <div class="screen-title">الصيام المتقطع</div>
-        <div class="screen-subtitle">وقت واضح، تقدم هادئ، وسجل مرتب</div>
+        <div class="screen-subtitle">مؤقّت لتسجيل فترات الصيام التي تختارها بنفسك</div>
+      <p style="font-size:12px;line-height:1.9;color:var(--text-secondary);margin-top:8px;">تنبيه سلامة: الصيام لا يناسب الجميع. لا تصم دون استشارة مختص صحي إن كنتِ حاملًا أو مرضعة، أو لديك سكري أو حالة صحية، أو تتناول أدوية مرتبطة بالطعام، أو لديك اضطراب أكل. أوقف الصيام عند دوخة أو إغماء أو أعراض غير معتادة.</p>
       </div>
       <span class="secondary-header-icon fasting-head" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2M8 3h8"/></svg></span>
     </div>
@@ -762,10 +765,10 @@ body {
       <div class="form-group" style="max-width:260px; margin:0 auto 15px;">
         <label class="form-label">نظام الصيام المفضل</label>
         <select id="fasting-protocol-select" class="form-select" onchange="changeFastingProtocol()">
-          <option value="16:8">16:8 (الموصى به - 16 ساعة صيام)</option>
-          <option value="18:6">18:6 (صيام متقدم - 18 ساعة)</option>
-          <option value="20:4">20:4 (نظام المحارب - 20 ساعة)</option>
-          <option value="14:10">14:10 (صيام خفيف - 14 ساعة)</option>
+          <option value="16:8">16:8 (16 ساعة صيام)</option>
+          <option value="18:6">18:6 (18 ساعة صيام)</option>
+          <option value="20:4">20:4 (20 ساعة صيام)</option>
+          <option value="14:10">14:10 (14 ساعة صيام)</option>
           <option value="24:0">24:0 (صيام يوم كامل)</option>
         </select>
       </div>
@@ -814,23 +817,6 @@ body {
     <div class="glass-card fasting-history-card">
       <h3 style="color: #fff; margin-bottom: 12px; font-size:15px; font-weight:800;">سجل جلسات الصيام</h3>
       <div id="fasting-history-list"></div>
-    </div>
-  </div>
-
-  <!-- COMMUNITY SCREEN -->
-  <div id="community-screen" class="screen">
-    <div class="screen-header">
-      <div>
-        <div class="screen-title">مجتمع المستشارين والترتيب 🏆</div>
-        <div class="screen-subtitle">تنافس مع أصدقائك وحافظ على ترتيبك التنافسي</div>
-      </div>
-    </div>
-
-    <div class="glass-card">
-      <h3 style="color: var(--accent-amber); margin-bottom: 12px; font-size:15px; font-weight:800;">🌟 قائمة المتصدرين (Leaderboard)</h3>
-      <div id="leaderboard-list">
-        <div class="message-box">جاري تحميل قائمة المتصدرين...</div>
-      </div>
     </div>
   </div>
 
@@ -991,7 +977,7 @@ body {
       <div>
         <div class="screen-kicker">مساعد ميزانك</div>
         <div class="screen-title">اسأل عن يومك</div>
-        <div class="screen-subtitle">إجابات مرتبطة ببياناتك وسجلاتك</div>
+        <div class="screen-subtitle">أسئلة عن سجلاتك وتقديرات وجباتك — ليست استشارة طبية، ورسائلك تُرسل إلى Google Gemini عند الإرسال</div>
       </div>
       <button class="chat-clear-btn" onclick="clearChat()">مسح المحادثة</button>
     </div>
@@ -1049,7 +1035,7 @@ body {
         <div id="ai-mode-status" style="font-size:12px; margin-bottom:12px; padding:10px; border-radius:10px; background:rgba(16,185,129,.12);"></div>
         <label class="form-label">مفتاح API الخاص بك (اختياري — لتجاوز الحد المجاني اليومي)</label>
         <input type="password" id="gemini-key-input" class="form-input" placeholder="AIzaSy... أو AQ...">
-        <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">التحليل يعمل مجانًا عبر خادم مِيزانك بحد يومي. إن أردت تحليلًا دون حد، احصل على مفتاح مجاني من aistudio.google.com/apikey والصقه هنا — يُحفظ بمتصفحك فقط ويُستخدم مباشرة بدل الخادم. ملاحظة: جوجل أصدرت مؤخراً مفاتيح تبدأ بـ AQ. بدل AIza، وكلاهما يعمل بشكل صحيح مع التطبيق.</p>
+        <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">المفتاح اختياري تمامًا ولا يلزم لاستخدام التطبيق: التحليل يعمل مجانًا عبر خادم مِيزانك بحد 10 تحليلات يوميًا. إن أردت تجاوز الحد، يمكنك إدخال مفتاح Gemini الخاص بك من aistudio.google.com/apikey — يُحفظ على جهازك فقط ويُستخدم مباشرة بدل الخادم. راجع أي تقدير قبل اعتماده.</p>
       </div>
       <div class="form-group">
         <label class="form-label">نموذج Gemini (عدّله هنا لو توقف التحليل مستقبلاً)</label>
@@ -1086,8 +1072,9 @@ body {
     </div>
     <div class="glass-card settings-privacy-card">
       <h3>الخصوصية والمعلومات الصحية</h3>
-      <p style="font-size:12px;line-height:1.8;color:var(--text-secondary);margin:8px 0;">القياسات والسعرات تقديرات للتتبع الشخصي، وليست تشخيصًا أو علاجًا أو جهازًا طبيًا. استشر مختصًا صحيًا للنصيحة الطبية.</p>
+      <p style="font-size:12px;line-height:1.8;color:var(--text-secondary);margin:8px 0;">القياسات والسعرات وتحليلات الذكاء الاصطناعي تقديرات تقريبية للتتبع الشخصي، وليست تشخيصًا أو علاجًا أو جهازًا طبيًا، ولا تغني عن الطبيب. حالات الحمل والرضاعة والسكري والأدوية واضطرابات الأكل تحتاج استشارة مختص قبل تغيير الغذاء أو الصيام أو النشاط.</p>
       <a href="./privacy.html" class="btn btn-secondary" onclick="openPrivacyPolicy(event)">سياسة الخصوصية وكيف تُستخدم بياناتي</a>
+      <a href="./support.html" class="btn btn-secondary" style="margin-top:8px;">صفحة الدعم والتواصل</a>
     </div>
   </div>
 
@@ -1121,26 +1108,6 @@ body {
 </div>
 
 <script>
-// ============ STRICT ZOOM PREVENTION ============
-document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
-document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
-document.addEventListener('gestureend', e => e.preventDefault(), { passive: false });
-
-document.addEventListener('touchstart', e => {
-  if (e.touches.length > 1) e.preventDefault();
-}, { passive: false });
-
-let lastTouchEnd = 0;
-document.addEventListener('touchend', e => {
-  const now = Date.now();
-  const target = e.target instanceof Element ? e.target : null;
-  const isInteractive = target?.closest('button, a, input, textarea, select, label, [role="button"], [onclick]');
-  if (!isInteractive && now - lastTouchEnd <= 300) {
-    e.preventDefault();
-  }
-  lastTouchEnd = now;
-}, { passive: false });
-
 // التخزين المحلي هو الأساس، والذاكرة المؤقتة تعمل فقط عندما تمنع بيئة المعاينة localStorage.
 const previewMemoryStorage = new Map();
 const safeStorage = {
@@ -1496,7 +1463,7 @@ const suggestedMealsData = {
     { name: '🍐 كمثرى متوسطة طازجة', cal: 101, protein: 0.6, carbs: 27, fat: 0.2, sugar: 17, fiber: 5.5, desc: 'غنية بالألياف، مشبعة وسهلة الهضم' },
     { name: '🍑 مشمش طازج (3-4 حبات 120غ)', cal: 60, protein: 1.8, carbs: 14, fat: 0.5, sugar: 11, fiber: 2.5, desc: 'غني بفيتامين A ومضادات الأكسدة' },
     { name: '🍑 خوخ متوسط طازج', cal: 60, protein: 1.4, carbs: 14, fat: 0.4, sugar: 13, fiber: 2.3, desc: 'منعش وحلو، موسمي وغني بفيتامين C' },
-    { name: '🟣 برقوق طازج (حبتان 130غ)', cal: 76, protein: 1.2, carbs: 19, fat: 0.4, sugar: 16, fiber: 2.2, desc: 'يساعد على الهضم وغني بمضادات الأكسدة' },
+    { name: '🟣 برقوق طازج (حبتان 130غ)', cal: 76, protein: 1.2, carbs: 19, fat: 0.4, sugar: 16, fiber: 2.2, desc: 'فاكهة تحتوي على الألياف' },
     { name: '🥑 أفوكادو (نصف حبة 75غ)', cal: 120, protein: 1.5, carbs: 6.4, fat: 11, sugar: 0.5, fiber: 5.0, desc: 'دهون صحية أحادية غير مشبعة، منخفض السكر مقارنة بمعظم الفواكه' },
     { name: '🥝 كيوي (حبة متوسطة)', cal: 42, protein: 0.8, carbs: 10, fat: 0.4, sugar: 6.0, fiber: 2.1, desc: 'غني جداً بفيتامين C — أكثر من البرتقال بالوزن' },
     { name: '🌴 رطب خلاص (5 حبات)', unitCount: 5, unitLabel: 'حبة', cal: 92, protein: 1, carbs: 22, fat: 0.2, sugar: 17.6, fiber: 3.3, desc: 'رطب طازج من صنف الخلاص الفاخر — حلاوة عالية ونكهة كراميلية' },
@@ -1535,7 +1502,7 @@ const suggestedMealsData = {
     { name: '🥭 آيسكريم مانجو (كرة 70غ)', cal: 125, protein: 2, carbs: 19, fat: 5, sugar: 17.0, fiber: 0.5, desc: 'آيسكريم استوائي منعش بنكهة المانجو' }
   ],
   drinks: [
-    { name: '☕ قهوة أمريكية (Americano / Filter Coffee)', cal: 5, protein: 0, carbs: 1, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'قهوة سوداء ناصعة بدون سكر ومفيدة للتركيز وحرق الدهون' },
+    { name: '☕ قهوة أمريكية (Americano / Filter Coffee)', cal: 5, protein: 0, carbs: 1, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'قهوة سوداء بدون سكر' },
     { name: '☕ قهوة عمانية / عربية بالهيل والزعفران', cal: 5, protein: 0, carbs: 1, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'مشروب دافئ منعش خالي من السعرات تقريباً' },
     { name: '☕ لاتيه (كوب متوسط)', cal: 190, protein: 10, carbs: 15, fat: 10, sugar: 14, fiber: 0.0, desc: 'إسبريسو مع حليب مبخّر — أغلب سعراته من الحليب' },
     { name: '☕ سبانش لاتيه', cal: 250, protein: 8, carbs: 30, fat: 10, sugar: 27, fiber: 0.0, desc: 'لاتيه محلّى بالحليب المكثف على الطريقة الإسبانية — أغنى وأحلى من اللاتيه العادي' },
@@ -1547,7 +1514,7 @@ const suggestedMealsData = {
     { name: '☕ إسبريسو (شوت مفرد)', cal: 5, protein: 0.3, carbs: 1, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'قهوة مركّزة صافية بدون حليب أو سكر — شبه خالية من السعرات' },
     { name: '🥛 شاي كرك / شاي حليب قليل الدسم', cal: 65, protein: 3, carbs: 8, fat: 2, sugar: 4.0, fiber: 0.0, desc: 'كوب شاي بالحليب والبهارات (بدون سكر مضاف)' },
     { name: '🥛 شاي كرك بالحليب المكثف', cal: 130, protein: 2.5, carbs: 22, fat: 4, sugar: 19.0, fiber: 0.0, desc: 'شاي كرك غني ومحلى بالحليب المكثف على الطريقة الخليجية التقليدية' },
-    { name: '🍃 شاي أخضر بالزنجبيل والليمون', cal: 2, protein: 0, carbs: 0, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'مشروب ينشط الأيض ويسرع حرق الدهون' },
+    { name: '🍃 شاي أخضر بالزنجبيل والليمون', cal: 2, protein: 0, carbs: 0, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'شاي أخضر بالزنجبيل والليمون، سعراته قليلة جدًا' },
     { name: '☕ شاي أحمر بالنعناع أو الهيل', cal: 5, protein: 0, carbs: 1, fat: 0, sugar: 0.0, fiber: 0.0, desc: 'شاي أحمر خفيف بدون سكر' },
     { name: '🍊 عصير برتقال طازج (كوب 250مل)', cal: 110, protein: 2, carbs: 26, fat: 0.5, sugar: 23.4, fiber: 0.0, desc: 'عصير برتقال طبيعي 100% بدون سكر مضاف' },
     { name: '🥭 عصير مانجو طازج (كوب 250مل)', cal: 135, protein: 1, carbs: 33, fat: 0.5, sugar: 29.7, fiber: 0.0, desc: 'عصير مانجو طبيعي منعش غني بالمعادن' },
@@ -1960,13 +1927,19 @@ function completeSetup() {
     showToast('يرجى ملء كافة البيانات الرئيسية', 'warning');
     return;
   }
+  if (age < 18 || age > 100) { showToast('ميزانك مصمم للبالغين (18 سنة فأكثر)', 'warning'); return; }
+  if (height < 120 || height > 230 || weight < 35 || weight > 300 || targetWeight < 35 || targetWeight > 300) {
+    showToast('راجع الطول والوزن: قيم خارج النطاق المدعوم', 'warning'); return;
+  }
 
   let bmr = (10 * weight) + (6.25 * height) - (5 * age);
   bmr = gender === 'male' ? bmr + 5 : bmr - 161;
   const tdee = bmr * 1.375;
 
   let dailyCalories = tdee;
-  if (goal === 'lose') dailyCalories = tdee - 500;
+  // حد أدنى محافظ لهدف خفض الوزن حتى لا ينتج هدف شديد الانخفاض
+  const calorieFloor = gender === 'male' ? 1500 : 1200;
+  if (goal === 'lose') dailyCalories = Math.max(tdee - 500, calorieFloor);
   else if (goal === 'gain') dailyCalories = tdee + 400;
 
   appState.profile = {
@@ -2025,7 +1998,6 @@ function switchScreen(screenName, navElement) {
   if (screenName === 'dashboard') { updateDashboard(); updateChartData(); }
   if (screenName === 'meals') { updateMealsList(); renderSuggestedMeals(); }
   if (screenName === 'fasting') renderFastingHistory();
-  if (screenName === 'community') fetchLeaderboard();
   if (screenName === 'workouts') updateWorkoutsList();
   if (screenName === 'water') updateWaterScreen();
   if (screenName === 'chat') renderChatHistory();
@@ -2173,27 +2145,27 @@ function calculateBMI(weightKg, heightCm) {
 }
 
 function getBMICategory(bmi) {
-  if (bmi < 18.5) return { label: 'أقل من الطبيعي (نحافة)', color: 'var(--accent-cyan)' };
-  if (bmi < 25) return { label: 'وزن طبيعي', color: 'var(--accent-emerald)' };
-  if (bmi < 30) return { label: 'زيادة وزن', color: 'var(--accent-amber)' };
-  return { label: 'سمنة', color: 'var(--accent-coral)' };
+  if (bmi < 18.5) return { label: 'أقل من النطاق المرجعي العام', color: 'var(--accent-cyan)' };
+  if (bmi < 25) return { label: 'ضمن النطاق المرجعي العام', color: 'var(--accent-emerald)' };
+  if (bmi < 30) return { label: 'أعلى من النطاق المرجعي العام', color: 'var(--accent-amber)' };
+  return { label: 'أعلى بكثير من النطاق المرجعي العام', color: 'var(--accent-coral)' };
 }
 
 function getBodyShapePattern(gender, bmiCategory) {
-  if (bmiCategory.label === 'وزن طبيعي') {
+  if (bmiCategory.label === 'ضمن النطاق المرجعي العام') {
     return { pattern: 'توزيع متوازن للجسم', zone: 'balanced',
-      focus: 'حافظ على نشاطك ونظامك الغذائي المتوازن الحالي — مزيج من الكارديو وتمارين المقاومة يكفي للمحافظة على لياقتك.' };
+      focus: 'واصل تسجيل عاداتك ونشاطك بما يناسبك، وراجع مختصًا لأي نصيحة شخصية.' };
   }
-  if (bmiCategory.label === 'أقل من الطبيعي (نحافة)') {
-    return { pattern: 'نحافة عامة', zone: 'legs',
-      focus: 'ركّز على تمارين المقاومة/الأثقال لبناء الكتلة العضلية، مع زيادة تدريجية وصحية للسعرات (بروتين وكربوهيدرات معقدة).' };
+  if (bmiCategory.label === 'أقل من النطاق المرجعي العام') {
+    return { pattern: 'مؤشر عام فقط، لا يصف توزيع جسمك', zone: 'legs',
+      focus: 'هذا المؤشر وحده لا يكفي لتقييم صحتك؛ ناقش أي تغيير في الوزن أو الغذاء مع مختص صحي.' };
   }
   if (gender === 'male') {
-    return { pattern: 'نمط تراكم بطني — الأكثر شيوعاً لدى الرجال عموماً', zone: 'abdomen',
-      focus: 'ركّز على تمارين الكارديو وتمارين الجذع/البطن، وقلّل السكريات والدهون المشبعة والمشروبات الغازية.' };
+    return { pattern: 'مؤشر عام فقط، لا يصف توزيع جسمك', zone: 'abdomen',
+      focus: 'هذا المؤشر وحده لا يكفي لتقييم صحتك؛ ناقش أي تغيير في الوزن أو الغذاء مع مختص صحي.' };
   }
-  return { pattern: 'نمط تراكم في الأرداف والفخذين — الأكثر شيوعاً لدى النساء عموماً', zone: 'hips',
-    focus: 'ركّز على تمارين الأرداف والفخذين وتمارين المقاومة الشاملة، مع نظام غذائي متوازن قليل السكريات المكررة.' };
+  return { pattern: 'مؤشر عام فقط، لا يصف توزيع جسمك', zone: 'hips',
+    focus: 'هذا المؤشر وحده لا يكفي لتقييم صحتك؛ ناقش أي تغيير في الوزن أو الغذاء مع مختص صحي.' };
 }
 
 function renderBodyShape() {
@@ -2232,7 +2204,7 @@ function renderBodyShape() {
       </div>
     </div>
     <div class="message-box" style="margin-top:12px; border-right-color:${cat.color};">
-      🎯 <strong>مناطق التركيز المقترحة:</strong> ${shape.focus}
+      <strong>تنبيه:</strong> ${shape.focus}
     </div>
     <p style="font-size:10px; color:var(--text-muted); margin-top:6px;">* تصنيف عام تقريبي بناءً على الوزن والطول والجنس فقط وليس تشخيصاً طبياً — الرسم توضيحي وليس تمثيلاً فعلياً لجسمك.</p>
   `;
@@ -3076,7 +3048,7 @@ function triggerNotification(title, body) {
 }
 
 function sendTestNotification() {
-  triggerNotification("مستشار صحتك الذكي ⚖️", "إشعار تجريبي ناجح! تذكير شرب الماء والوجبة القادمة.");
+  triggerNotification("ميزانك ⚖️", "وصل إشعار الاختبار بنجاح. تذكير شرب الماء والوجبة القادمة.");
 }
 
 let notificationSchedulerInterval = null;
@@ -3352,65 +3324,6 @@ function deleteFastingLog(idx) {
   showToast('تم حذف سجل الصيام 🗑️', 'info');
 }
 
-// ============ COMMUNITY & LEADERBOARD ============
-async function syncLeaderboardToFirestore() {
-  if (!window.firebaseDb || !currentUsername || !appState.profile) return;
-  try {
-    const leaderboardRef = doc(window.firebaseDb, 'artifacts', window.firebaseAppId, 'public', 'data', 'leaderboard', currentUsername);
-    await setDoc(leaderboardRef, {
-      username: currentUsername,
-      name: appState.profile.name,
-      streak: appState.streak || 1,
-      water: appState.water || 0,
-      updatedAt: todayStr()
-    });
-  } catch (e) {
-    console.warn("Firestore leaderboard sync:", e);
-  }
-}
-
-async function fetchLeaderboard() {
-  const container = document.getElementById('leaderboard-list');
-  if (!container) return;
-
-  if (!window.firebaseDb) {
-    container.innerHTML = `
-      <div class="food-item">
-        <div class="food-info"><div style="font-weight:800; color:#fff;">👑 ${appState.profile?.name || currentUsername} (أنت)</div></div>
-        <div style="font-weight:900; color:var(--accent-amber);">🔥 ${appState.streak || 1} أيام</div>
-      </div>
-    `;
-    return;
-  }
-
-  try {
-    const colRef = collection(window.firebaseDb, 'artifacts', window.firebaseAppId, 'public', 'data', 'leaderboard');
-    const snapshot = await getDocs(colRef);
-    let list = [];
-    snapshot.forEach(doc => list.push(doc.data()));
-
-    list.sort((a,b) => (b.streak || 0) - (a.streak || 0));
-
-    if (list.length === 0) {
-      container.innerHTML = '<div class="message-box">لا يوجد متصدرين حالياً. كن أول من ينضم!</div>';
-      return;
-    }
-
-    container.innerHTML = list.map((item, index) => `
-      <div class="food-item">
-        <div style="font-size:18px; font-weight:900; margin-left:10px; color:var(--accent-cyan);">#${index + 1}</div>
-        <div class="food-info">
-          <div style="font-weight:800; font-size:14px; color:#fff;">${item.name || item.username}</div>
-          <div style="font-size:11px; color:var(--text-secondary);">💧 شرب الماء: ${item.water || 0} أكواب</div>
-        </div>
-        <div style="font-weight:900; color:var(--accent-amber);">🔥 ${item.streak || 1} أيام</div>
-      </div>
-    `).join('');
-  } catch (e) {
-    container.innerHTML = `<div class="message-box warning">تعذر تحميل القائمة المباشرة.</div>`;
-  }
-}
-
 // ============ TEXT-TO-SPEECH (TTS) ============
 async function speakAiResponse(textToSpeak) {
   showToast('جاري تحضير الصوت الناطق...', 'info');
@@ -3478,7 +3391,7 @@ async function handleMealPhoto(event) {
         {
           role: "user",
           parts: [
-            { text: "أنت خبير تغذية يقدّر حجم حصص الطعام بصرياً بدون ميزان. حلل صورة الوجبة وقدّر: اسمها، وزنها التقريبي بالجرام (استناداً لحجم الطبق والمقارنات البصرية المعتادة كحجم كف اليد أو الأدوات الظاهرة بالصورة)، ثم احسب السعرات والماكروز (بروتين وكربوهيدرات ودهون وسكر وألياف) بناءً على هذا الوزن التقديري، كل هذا باللغة العربية. أعد المكونات في components؛ لكل مكوّن اسم وكمية ووحدة وقيم لهذه الكمية. يجب أن يساوي مجموع المكونات إجمالي الوجبة. اذكر الكميات أو الزيوت المفترضة ضمن assumptions، ولا تدّع دقة القياس من الصورة." },
+            { text: "أنت أداة تقدير وجبات تقدّر حجم حصص الطعام بصرياً بدون ميزان، ولا تقدّم نصيحة طبية أو تشخيصًا أو علاجًا. حلل صورة الوجبة وقدّر: اسمها، وزنها التقريبي بالجرام (استناداً لحجم الطبق والمقارنات البصرية المعتادة كحجم كف اليد أو الأدوات الظاهرة بالصورة)، ثم احسب السعرات والماكروز (بروتين وكربوهيدرات ودهون وسكر وألياف) بناءً على هذا الوزن التقديري، كل هذا باللغة العربية. أعد المكونات في components؛ لكل مكوّن اسم وكمية ووحدة وقيم لهذه الكمية. يجب أن يساوي مجموع المكونات إجمالي الوجبة. اذكر الكميات أو الزيوت المفترضة ضمن assumptions، ولا تدّع دقة القياس من الصورة." },
             { inlineData: { mimeType: "image/jpeg", data: base64Data } }
           ]
         }
@@ -3514,7 +3427,7 @@ async function analyzeMealTextGemini(descriptionText) {
     contents: [
       {
         role: "user",
-        parts: [{ text: `قدر قيم السعرات والماكروز (بما فيها السكر والألياف) للوجبة التالية: "${descriptionText}". أعد components لكل مكوّن مع quantity وunit والقيم لهذه الكمية. يجب أن تتطابق المجاميع مع إجمالي الوجبة. ضع الكميات المفترضة أو المكونات غير المؤكدة في assumptions ولا تقدّمها كحقائق.` }]
+        parts: [{ text: `قدر قيم السعرات والماكروز (بما فيها السكر والألياف) للوجبة التالية: "${descriptionText}". أعد components لكل مكوّن مع quantity وunit والقيم لهذه الكمية. يجب أن تتطابق المجاميع مع إجمالي الوجبة. ضع الكميات المفترضة أو المكونات غير المؤكدة في assumptions ولا تقدّمها كحقائق. التقدير تقريبي للتتبع الشخصي فقط، دون أي نصيحة طبية.` }]
       }
     ],
     generationConfig: {
@@ -3784,7 +3697,7 @@ function renderChatHistory() {
   if (!container) return;
   container.innerHTML = '';
   if (!appState.chat || appState.chat.length === 0) {
-    renderChatMessage('assistant', 'مرحباً بك! أنا مستشارك الصحي الناطق. كيف يمكنني مساعدتك اليوم؟');
+    renderChatMessage('assistant', 'مرحبًا بك! أنا مساعد ميزانك لعرض سجلاتك وتقديرات وجباتك. لست بديلًا عن الطبيب. كيف أساعدك اليوم؟');
   } else {
     appState.chat.forEach(m => renderChatMessage(m.role, m.content));
   }
@@ -3828,7 +3741,7 @@ async function sendChat() {
   appState.chat.push({ role: 'user', content: msg });
 
   const p = appState.profile;
-  const context = `أنت مستشار صحي ذكي ومحفز. بيانات المستخدم الحالية:
+  const context = `أنت مساعد تسجيل داخل تطبيق ميزانك، ولست طبيبًا أو مختصًا صحيًا. ساعد فقط في فهم السجلات وتقديرات الوجبات والعادات العامة. لا تشخّص ولا تعالج ولا تقترح أدوية أو جرعات أو خططًا علاجية، ولا تعد بنتائج. عند الحمل أو الرضاعة أو السكري أو الأدوية أو اضطرابات الأكل أو أي أعراض، وجّه المستخدم لاستشارة مختص صحي. ذكّر بأن الأرقام تقديرية عند الحاجة. بيانات المستخدم الحالية:
 الاسم: ${p?.name || 'مستخدم'}
 الوزن الحالي: ${appState.weights[appState.weights.length-1]?.weight || p?.currentWeight} كغ
 الهدف: ${p?.goal}`;
@@ -3866,7 +3779,7 @@ function shareProgressModal() {
   if (!p) return;
   const currW = appState.weights[appState.weights.length - 1]?.weight || p.currentWeight;
   
-  const text = `🎯 ملخص إنجازاتي مع مستشارك الصحي الذكي:\n` +
+  const text = `🎯 ملخص تسجيلي مع ميزانك:\n` +
     `👤 المستخدم: ${p.name}\n` +
     `⚖️ الوزن الحالي: ${currW} كغ (الهدف: ${p.targetWeight} كغ)\n` +
     `🔥 التزام متواصل: ${appState.streak || 1} أيام!`;
@@ -4156,7 +4069,7 @@ async function deleteLocalProfile() {
   } catch (error) { console.warn('Could not clear local notification state', error); }
   safeStorage.setItem('mizankV2MigrationDismissed', '1');
   if (window.MizankNative) await window.MizankNative.deleteData().catch(console.error);
-  ['mizankV2Users', 'mizankV2GeminiKey', 'mizankV2GeminiModel', 'healthAppUsers', 'healthAppCurrentUser', 'healthAppGeminiKey', 'healthAppGeminiModel'].forEach(key => safeStorage.removeItem(key));
+  ['mizankV2Users', 'mizankV2GeminiKey', 'mizankV2GeminiModel', 'healthAppUsers', 'healthAppCurrentUser', 'healthAppGeminiKey', 'healthAppGeminiModel', 'mizankDeviceId', 'mizankProxyQuota'].forEach(key => safeStorage.removeItem(key));
   window.location.reload();
 }
 
@@ -4177,19 +4090,20 @@ function clearAllData() {
 function ensureCuttingPlan() {
   if (!appState.profile) return null;
   if (!appState.cuttingPlan) {
-    const w = Number(appState.weights?.[appState.weights.length - 1]?.weight ?? appState.profile.currentWeight ?? 79.7);
-    const estimated = Math.round(Number(appState.profile.tdee || 2500) - 450);
-    const calories = Math.max(1800, Math.min(2300, (w >= 75 && w <= 85) ? 2050 : estimated));
-    const protein = Math.round(Math.max(140, Math.min(170, w * 1.9)));
-    const fats = Math.round(Math.max(55, Math.min(75, w * 0.8)));
-    const carbs = Math.max(120, Math.round((calories - protein * 4 - fats * 9) / 4));
+    const w = Number(appState.weights?.[appState.weights.length - 1]?.weight ?? appState.profile.currentWeight ?? 0);
+    const calorieFloor = appState.profile.gender === 'male' ? 1500 : 1200;
+    const calories = Math.max(calorieFloor, Math.round(Number(appState.profile.dailyCalories) || 2000));
+    const protein = Math.round(Number(appState.profile.protein) || w * 1.6);
+    const fats = Math.round(Number(appState.profile.fats) || (calories * 0.25) / 9);
+    const carbs = Math.max(0, Math.round(Number(appState.profile.carbs) || (calories - protein * 4 - fats * 9) / 4));
+    const targetWeight = Number(appState.profile.targetWeight) || w;
     appState.cuttingPlan = {
       active: true,
       startDate: todayStr(),
       durationWeeks: 12,
       startWeight: w,
-      targetMin: 75,
-      targetMax: 77,
+      targetMin: Math.round((targetWeight - 1) * 10) / 10,
+      targetMax: Math.round((targetWeight + 1) * 10) / 10,
       calories,
       protein,
       carbs,
@@ -4197,11 +4111,6 @@ function ensureCuttingPlan() {
       checkins: [],
       adjustments: []
     };
-    // اربط أهداف لوحة اليوم بالخطة من دون حذف بيانات المستخدم
-    appState.profile.dailyCalories = calories;
-    appState.profile.protein = protein;
-    appState.profile.carbs = carbs;
-    appState.profile.fats = fats;
     saveCurrentUserData();
   }
   return appState.cuttingPlan;
@@ -4301,9 +4210,9 @@ function renderCuttingAnalysis() {
   wrap.style.display='none';
   document.getElementById('cutting-status-badge').textContent='المسار مناسب';
   document.getElementById('cutting-status-badge').style.color='#10b981';
-  if(!arr.length){box.textContent='أكمل أول تقييم أسبوعي ليبدأ التحليل الذكي.';return;}
+  if(!arr.length){box.textContent='أكمل أول تقييم أسبوعي لتظهر مقارنة الأسبوع.';return;}
   if(arr.length===1){
-    const a=arr[0]; box.innerHTML='تم تسجيل نقطة البداية للأسبوع '+a.week+'. '+(a.waist?'محيط الخصر '+a.waist+' سم. ':'')+'استمر على '+plan.calories+' سعرة يوميًا حتى تتوفر مقارنة أسبوعية.';
+    const a=arr[0]; box.innerHTML='تم تسجيل نقطة البداية للأسبوع '+a.week+'. '+(a.waist?'محيط الخصر '+a.waist+' سم. ':'')+'هدفك المسجل حاليًا '+plan.calories+' سعرة يوميًا تقريبًا، وستظهر مقارنة عند تسجيل أسبوع آخر.';
     return;
   }
   const a=arr[arr.length-2], b=arr[arr.length-1], loss=a.weight-b.weight;
@@ -4315,17 +4224,22 @@ function renderCuttingAnalysis() {
   if(loss>=0.25 && loss<=0.65){
     msg+='المعدل مناسب؛ استمر من دون تغيير.';
   }else if(loss>0.65){
-    msg+='النزول أسرع من الهدف. لا نخفض السعرات أكثر الآن، وراقب الأداء والجوع.';
+    msg+='النزول أسرع من المعدل الإرشادي. لا تخفض السعرات أكثر، وإن صاحب ذلك دوخة أو تعب أو أعراض غير معتادة فراجع مختصًا صحيًا.';
     document.getElementById('cutting-status-badge').textContent='نزول سريع';
     document.getElementById('cutting-status-badge').style.color='#f59e0b';
   }else{
     const stalled = arr.length>=3 && (arr[arr.length-3].weight-a.weight)<0.2 && loss<0.2;
     if(stalled){
-      const suggested=Math.max(1700,plan.calories-100);
-      plan.pendingCalories=suggested;
-      msg+='يوجد ثبات يقارب أسبوعين. الاقتراح: خفض الهدف إلى '+suggested+' سعرة يوميًا، ولا يطبق إلا بموافقتك.';
-      wrap.style.display='block';
-      document.getElementById('cutting-adjust-btn').textContent='اعتماد '+suggested+' سعرة';
+      const calorieFloor = appState.profile?.gender === 'male' ? 1500 : 1200;
+      const suggested=Math.max(calorieFloor,plan.calories-100);
+      if (suggested < plan.calories) {
+        plan.pendingCalories=suggested;
+        msg+='يوجد ثبات يقارب أسبوعين. يمكنك مراجعة هدفك أو مناقشته مع مختص؛ الاقتراح الإرشادي '+suggested+' سعرة يوميًا، ولا يطبق إلا بموافقتك.';
+        wrap.style.display='block';
+        document.getElementById('cutting-adjust-btn').textContent='اعتماد '+suggested+' سعرة';
+      } else {
+        msg+='يوجد ثبات يقارب أسبوعين، وهدفك عند الحد الأدنى المحافظ في التطبيق؛ لا نقترح خفضًا إضافيًا.';
+      }
       document.getElementById('cutting-status-badge').textContent='يحتاج مراجعة';
       document.getElementById('cutting-status-badge').style.color='#f59e0b';
     }else{

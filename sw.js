@@ -3,8 +3,49 @@ const DB_NAME = 'mizank-notifications';
 const DB_VERSION = 1;
 const STORE = 'state';
 
-self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+/* ذاكرة هيكل التطبيق للإقلاع دون اتصال (نسخة الويب). الشبكة أولًا للصفحات
+   حتى لا يعلق المستخدم على نسخة قديمة، والذاكرة بديل عند انقطاع الاتصال. */
+const SHELL_CACHE = 'mizank-shell-v2';
+const SHELL_FILES = ['./', './index.html', './privacy.html', './support.html',
+  './identity.css', './review.css', './meal-tools.css', './mizo.css',
+  './meal-tools.js', './mizo.js', './mizo-audio.js', './puppy.js',
+  './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon.svg'];
+
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.allSettled(SHELL_FILES.map(file => cache.add(file)));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter(key => key.startsWith('mizank-shell-') && key !== SHELL_CACHE)
+    .map(key => caches.delete(key)));
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request);
+      if (response.ok) {
+        const cache = await caches.open(SHELL_CACHE);
+        cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    } catch (_) {
+      const cached = await caches.match(request, { ignoreSearch: true });
+      if (cached) return cached;
+      if (request.mode === 'navigate') {
+        const shell = await caches.match('./index.html');
+        if (shell) return shell;
+      }
+      throw _;
+    }
+  })());
+});
 
 function openDb() {
   return new Promise((resolve, reject) => {

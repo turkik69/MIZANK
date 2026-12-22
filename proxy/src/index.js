@@ -10,7 +10,7 @@ const MAX_TEXT_CHARS = 20000;
 const memoryCounters = new Map();
 
 function allowedOrigins(env) {
-  return (env.ALLOWED_ORIGINS || 'https://turkik69.github.io,capacitor://localhost,http://localhost,https://localhost')
+  return (env.ALLOWED_ORIGINS || 'https://turkik69.github.io,https://byyassmin.com,capacitor://localhost,http://localhost,https://localhost')
     .split(',').map(s => s.trim()).filter(Boolean);
 }
 function corsHeaders(request, env) {
@@ -100,14 +100,21 @@ export default {
         { 'X-Quota-Limit': String(q.limit), 'X-Quota-Remaining': '0' });
     }
     let upstream;
-    try {
-      upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify(body.payload)
-      });
-    } catch {
-      return arabicError(request, env, 502, 'UPSTREAM_NETWORK', 'تعذر الوصول إلى خدمة التحليل. حاول بعد قليل.');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify(body.payload)
+        });
+      } catch {
+        upstream = null;
+      }
+      if (upstream && upstream.status < 500) break;
+      if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+    }
+    if (!upstream) {
+      return arabicError(request, env, 502, 'UPSTREAM_NETWORK', 'تعذر الوصول إلى خدمة التحليل. حاول بعد قليل، أو استخدم الإدخال اليدوي.');
     }
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
@@ -115,7 +122,7 @@ export default {
       const message = status === 429 ? 'خدمة التحليل مشغولة حاليًا بسبب حد الاستخدام. حاول بعد قليل، أو أدخل مفتاحك الخاص من الإعدادات.'
         : status >= 500 ? 'خدمة التحليل غير متاحة مؤقتًا. حاول بعد قليل.'
         : 'تعذر تنفيذ التحليل. حاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.';
-      return arabicError(request, env, status === 429 ? 429 : 502, 'UPSTREAM_ERROR', message);
+      return json(request, env, status === 429 ? 429 : 502, { error: { code: 'UPSTREAM_ERROR', message, upstreamStatus: status } });
     }
     const quota = await quotaConsume(env, q); // count only successful analyses
     return json(request, env, 200, data, {

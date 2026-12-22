@@ -1196,14 +1196,21 @@ function geminiSettings() {
   return { key, model };
 }
 
-function geminiErrorMessage(status, apiMessage) {
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+function geminiErrorMessage(status, apiMessage, quotaId) {
   const msg = String(apiMessage || '');
   if (status === 400 && /api key/i.test(msg)) return 'المفتاح غير صالح. تأكد أنك نسخته كاملًا من Google AI Studio دون مسافات.';
   if (status === 401 || status === 403) return 'رفضت Google المفتاح. قد يكون ملغيًا أو مقيدًا بنطاق/تطبيق آخر؛ أنشئ مفتاحًا جديدًا من aistudio.google.com/apikey وجرّب «اختبار المفتاح».';
   if (status === 404) return 'النموذج غير متاح لهذا المفتاح. امسح حقل النموذج في الإعدادات ليستخدم التطبيق النموذج الافتراضي الحالي.';
-  if (status === 429) return 'تم تجاوز حد استخدام Gemini مؤقتًا. انتظر قليلًا ثم حاول مرة أخرى.';
+  if (status === 429 && /PerDay/i.test(String(quotaId || ''))) return 'بلغ مفتاحك حدّه اليومي المجاني عند Google. يتجدد الحد غدًا، أو فعّل الفوترة على مفتاحك، أو امسح المفتاح من الإعدادات لاستخدام التحليل المجاني عبر خادم ميزانك، أو استخدم الإدخال اليدوي.';
+  if (status === 429) return 'بلغ Gemini حد الطلبات في الدقيقة مؤقتًا. انتظر دقيقة وحاول مرة أخرى، أو استخدم الإدخال اليدوي.';
   if (status >= 500) return 'خدمة Gemini غير متاحة مؤقتًا. حاول بعد قليل.';
   return msg ? `تعذر الاتصال بـ Gemini: ${msg}` : `تعذر الاتصال بـ Gemini (HTTP ${status}).`;
+}
+function geminiQuotaId(errorData) {
+  for (const d of errorData?.error?.details || [])
+    for (const v of d?.violations || []) if (v?.quotaId) return v.quotaId;
+  return '';
 }
 
 async function fetchGeminiWithRetry(payload, override) {
@@ -1212,42 +1219,51 @@ async function fetchGeminiWithRetry(payload, override) {
   if (useProxy && !MIZANK_PROXY_URL) {
     throw new Error('خادم التحليل المجاني غير مهيأ بعد في هذه النسخة. أدخل مفتاح Gemini الخاص بك من الإعدادات ⚙️ لتفعيل التحليل، أو استخدم الإدخال اليدوي.');
   }
-  const url = useProxy ? MIZANK_PROXY_URL
-    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  // Free-tier quota is per model: with a personal key, fall back to lighter
+  // models on 429/404. Via the proxy the server already walks the same chain,
+  // so the app must not hammer it with blind retries on 429.
+  const chain = useProxy ? [model] : [model, ...GEMINI_FALLBACK_MODELS.filter(m => m !== model)];
   let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: useProxy
-          ? { 'Content-Type': 'application/json', 'X-Mizank-Device': mizankDeviceId() }
-          : { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify(useProxy ? { model, payload } : payload),
-        signal: controller.signal
-      });
-      if (useProxy && res.headers.get('X-Quota-Limit')) {
-        saveProxyQuota(res.headers.get('X-Quota-Limit'), res.headers.get('X-Quota-Remaining'));
-      }
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        const err = new Error(useProxy && errorData?.error?.message
-          ? errorData.error.message
-          : geminiErrorMessage(res.status, errorData?.error?.message));
-        err.status = res.status;
-        err.code = errorData?.error?.code;
-        throw err;
-      }
-      return await res.json();
-    } catch (err) {
-      if (err.name === 'AbortError') err = new Error('انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
-      else if (err instanceof TypeError) err = new Error(useProxy ? 'تعذر الوصول إلى خادم التحليل المجاني. تحقق من اتصال الإنترنت وحاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.' : 'تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
-      lastError = err;
-      const retryable = err.code !== 'FREE_LIMIT_REACHED' && (!err.status || err.status === 429 || err.status >= 500);
-      if (!retryable || attempt === 2) throw err;
-      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
-    } finally { clearTimeout(timer); }
+  for (const candidate of chain) {
+    const url = useProxy ? MIZANK_PROXY_URL
+      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: useProxy
+            ? { 'Content-Type': 'application/json', 'X-Mizank-Device': mizankDeviceId() }
+            : { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(useProxy ? { model, payload } : payload),
+          signal: controller.signal
+        });
+        if (useProxy && res.headers.get('X-Quota-Limit')) {
+          saveProxyQuota(res.headers.get('X-Quota-Limit'), res.headers.get('X-Quota-Remaining'));
+        }
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          const err = new Error(useProxy && errorData?.error?.message
+            ? errorData.error.message
+            : geminiErrorMessage(res.status, errorData?.error?.message, geminiQuotaId(errorData) || errorData?.error?.quotaId));
+          err.status = res.status;
+          err.code = errorData?.error?.code;
+          throw err;
+        }
+        return await res.json();
+      } catch (err) {
+        if (err.name === 'AbortError') err = new Error('انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
+        else if (err instanceof TypeError) err = new Error(useProxy ? 'تعذر الوصول إلى خادم التحليل المجاني. تحقق من اتصال الإنترنت وحاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.' : 'تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
+        lastError = err;
+        // Quota/model errors heal by switching model, not by retrying the same one.
+        if (!useProxy && (err.status === 429 || err.status === 404)) break;
+        const retryable = err.code !== 'FREE_LIMIT_REACHED' && err.code !== 'UPSTREAM_QUOTA'
+          && (!err.status || err.status >= 500);
+        if (!retryable || attempt === 2) throw err;
+        await new Promise(r => setTimeout(r, 2000 * Math.pow(2, attempt)));
+      } finally { clearTimeout(timer); }
+    }
   }
   throw lastError;
 }

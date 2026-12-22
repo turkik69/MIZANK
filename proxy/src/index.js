@@ -3,7 +3,11 @@
 // Optional KV binding: RATE_LIMIT (daily free quota per device). Without KV an
 // in-memory counter is used (best-effort, resets on isolate restart).
 const DEFAULT_MODEL = 'gemini-3.6-flash';
-const ALLOWED_MODELS = new Set([DEFAULT_MODEL]);
+// Free-tier quota is per model per project: when the primary model returns
+// 429 (or 404), fall back to lighter models whose quota is separate, so a
+// single model's exhausted free quota does not break meal analysis.
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL, ...FALLBACK_MODELS]);
 const MAX_BODY_BYTES = 6 * 1024 * 1024;      // whole request
 const MAX_IMAGE_B64_CHARS = 5_500_000;       // ~4MB image
 const MAX_TEXT_CHARS = 20000;
@@ -20,7 +24,7 @@ function corsHeaders(request, env) {
     'Access-Control-Allow-Origin': ok ? origin : allowedOrigins(env)[0],
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Mizank-Device',
-    'Access-Control-Expose-Headers': 'X-Quota-Limit, X-Quota-Remaining',
+    'Access-Control-Expose-Headers': 'X-Quota-Limit, X-Quota-Remaining, X-Mizank-Model',
     'Vary': 'Origin'
   };
 }
@@ -69,6 +73,18 @@ function validatePayload(payload) {
   if (textChars > MAX_TEXT_CHARS) return 'النص طويل جدًا. اختصره وحاول مرة أخرى.';
   return null;
 }
+// Pull the quota identity out of a Google 429 so the user-facing message can
+// distinguish a daily free-tier exhaustion from a per-minute burst limit.
+function quotaInfo(data) {
+  const details = data?.error?.details || [];
+  let quotaId = '', retryDelay = '';
+  for (const d of details) {
+    for (const v of d?.violations || []) if (v?.quotaId) quotaId = v.quotaId;
+    if (d?.retryDelay) retryDelay = d.retryDelay;
+  }
+  const retrySeconds = retryDelay ? Math.ceil(parseFloat(retryDelay)) || null : null;
+  return { quotaId, retrySeconds, daily: /PerDay/i.test(quotaId) };
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -99,34 +115,51 @@ export default {
         `وصلت إلى حد التحليل المجاني اليوم (${q.limit} تحليلات). يتجدد الحد غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات للتحليل دون حد.`,
         { 'X-Quota-Limit': String(q.limit), 'X-Quota-Remaining': '0' });
     }
-    let upstream;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-          body: JSON.stringify(body.payload)
-        });
-      } catch {
-        upstream = null;
+    const chain = [model, ...FALLBACK_MODELS.filter(m => m !== model)];
+    let upstream = null, data = {}, usedModel = model, lastQuota = null;
+    for (const candidate of chain) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+            body: JSON.stringify(body.payload)
+          });
+        } catch {
+          upstream = null;
+        }
+        if (upstream && upstream.status < 500) break;
+        if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
       }
-      if (upstream && upstream.status < 500) break;
-      if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+      if (!upstream) continue; // network failure: try the next model
+      data = await upstream.json().catch(() => ({}));
+      if (upstream.ok) { usedModel = candidate; break; }
+      if (upstream.status === 429) { lastQuota = quotaInfo(data); continue; } // per-model quota: next model
+      if (upstream.status === 404) continue; // model unavailable for this key: next model
+      break; // other errors (400/401/403) will not heal by switching models
     }
     if (!upstream) {
       return arabicError(request, env, 502, 'UPSTREAM_NETWORK', 'تعذر الوصول إلى خدمة التحليل. حاول بعد قليل، أو استخدم الإدخال اليدوي.');
     }
-    const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
       const status = upstream.status;
-      const message = status === 429 ? 'خدمة التحليل مشغولة حاليًا بسبب حد الاستخدام. حاول بعد قليل، أو أدخل مفتاحك الخاص من الإعدادات.'
-        : status >= 500 ? 'خدمة التحليل غير متاحة مؤقتًا. حاول بعد قليل.'
+      if (status === 429) {
+        // Every model in the chain is quota-limited. This is Google's limit
+        // on the server key, NOT the user's daily free quota, and the failed
+        // attempt is not counted against it.
+        const message = lastQuota?.daily
+          ? 'بلغت خدمة التحليل حدّها اليومي المجاني عند Google مؤقتًا، ولم يُحتسب هذا الطلب من حدّك اليومي. حاول لاحقًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات، أو استخدم الإدخال اليدوي.'
+          : 'خدمة التحليل عند Google بلغت حد الطلبات في الدقيقة مؤقتًا، ولم يُحتسب هذا الطلب من حدّك اليومي. انتظر دقيقة وحاول مرة أخرى، أو استخدم الإدخال اليدوي.';
+        return json(request, env, 429, { error: { code: 'UPSTREAM_QUOTA', message, upstreamStatus: 429, quotaId: lastQuota?.quotaId || '', retryAfterSeconds: lastQuota?.retrySeconds || null } });
+      }
+      const message = status >= 500 ? 'خدمة التحليل غير متاحة مؤقتًا. حاول بعد قليل.'
         : 'تعذر تنفيذ التحليل. حاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.';
-      return json(request, env, status === 429 ? 429 : 502, { error: { code: 'UPSTREAM_ERROR', message, upstreamStatus: status } });
+      return json(request, env, 502, { error: { code: 'UPSTREAM_ERROR', message, upstreamStatus: status } });
     }
     const quota = await quotaConsume(env, q); // count only successful analyses
     return json(request, env, 200, data, {
-      'X-Quota-Limit': String(quota.limit), 'X-Quota-Remaining': String(quota.remaining)
+      'X-Quota-Limit': String(quota.limit), 'X-Quota-Remaining': String(quota.remaining),
+      'X-Mizank-Model': usedModel
     });
   }
 };

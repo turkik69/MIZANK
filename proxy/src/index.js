@@ -2,12 +2,16 @@
 // Secret: GEMINI_API_KEY (wrangler secret put GEMINI_API_KEY) — never in code.
 // Optional KV binding: RATE_LIMIT (daily free quota per device). Without KV an
 // in-memory counter is used (best-effort, resets on isolate restart).
-const DEFAULT_MODEL = 'gemini-3.6-flash';
-// Free-tier quota is per model per project: when the primary model returns
-// 429 (or 404), fall back to lighter models whose quota is separate, so a
-// single model's exhausted free quota does not break meal analysis.
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+// Reliability order, proven live 2026-12-22: starting the chain at
+// gemini-3.6-flash succeeded only 2/6 (Google 503 overload), while
+// gemini-3.5-flash-lite succeeded 6/6 in 1.1-3.3s. The lite model leads;
+// 3.6 stays in the chain as a later fallback. Free-tier quota is per model
+// per project, so walking the chain also escapes a single model's quota.
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
 const ALLOWED_MODELS = new Set([DEFAULT_MODEL, ...FALLBACK_MODELS]);
+const UPSTREAM_DEADLINE_MS = 35000;  // whole chain, inside the app timeout
+const ATTEMPT_TIMEOUT_MS = 15000;    // per model attempt
 const MAX_BODY_BYTES = 6 * 1024 * 1024;      // whole request
 const MAX_IMAGE_B64_CHARS = 5_500_000;       // ~4MB image
 const MAX_TEXT_CHARS = 20000;
@@ -85,11 +89,41 @@ function quotaInfo(data) {
   const retrySeconds = retryDelay ? Math.ceil(parseFloat(retryDelay)) || null : null;
   return { quotaId, retrySeconds, daily: /PerDay/i.test(quotaId) };
 }
+// Structured meal payloads (responseSchema) need little reasoning; keeping
+// thinking minimal cuts latency a lot. The knob differs by model family:
+// Gemini 3.x takes thinkingLevel (thinkingBudget:0 is rejected with 400,
+// verified live), 2.5 takes thinkingBudget.
+function payloadForModel(payload, model, withThinking = true) {
+  if (!payload?.generationConfig?.responseSchema) return payload;
+  const generationConfig = { ...payload.generationConfig };
+  delete generationConfig.thinkingConfig;
+  if (withThinking) {
+    generationConfig.thinkingConfig = model.startsWith('gemini-3')
+      ? { thinkingLevel: 'minimal' }
+      : { thinkingBudget: 0 };
+  }
+  return { ...payload, generationConfig };
+}
+async function callModel(env, model, payload, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(1000, timeoutMs));
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    return { res, data: await res.json().catch(() => ({})) };
+  } catch {
+    return { res: null, data: {} }; // network failure or attempt timeout
+  } finally { clearTimeout(timer); }
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
-    if (url.pathname === '/health') return json(request, env, 200, { ok: true, service: 'mizank-gemini-proxy' });
+    if (url.pathname === '/health') return json(request, env, 200, { ok: true, service: 'mizank-gemini-proxy', model: DEFAULT_MODEL, chain: [DEFAULT_MODEL, ...FALLBACK_MODELS] });
     if (request.method !== 'POST' || url.pathname !== '/api/gemini')
       return arabicError(request, env, 404, 'NOT_FOUND', 'المسار غير موجود.');
     const origin = request.headers.get('Origin') || '';
@@ -115,27 +149,27 @@ export default {
         `وصلت إلى حد التحليل المجاني اليوم (${q.limit} تحليلات). يتجدد الحد غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات للتحليل دون حد.`,
         { 'X-Quota-Limit': String(q.limit), 'X-Quota-Remaining': '0' });
     }
-    const chain = [model, ...FALLBACK_MODELS.filter(m => m !== model)];
-    let upstream = null, data = {}, usedModel = model, lastQuota = null;
+    // Lite first even if an older app version asks for the overloaded model.
+    const chain = [...new Set([DEFAULT_MODEL, model, ...FALLBACK_MODELS])];
+    const deadline = Date.now() + UPSTREAM_DEADLINE_MS;
+    let upstream = null, data = {}, usedModel = chain[0], lastQuota = null;
     for (const candidate of chain) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-            body: JSON.stringify(body.payload)
-          });
-        } catch {
-          upstream = null;
-        }
-        if (upstream && upstream.status < 500) break;
-        if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+      const remaining = deadline - Date.now();
+      if (remaining <= 1500) break;
+      let attempt = await callModel(env, candidate,
+        payloadForModel(body.payload, candidate), Math.min(ATTEMPT_TIMEOUT_MS, remaining));
+      // A model that rejects the thinking knob gets one retry without it.
+      if (attempt.res?.status === 400 && /thinking/i.test(attempt.data?.error?.message || '')
+          && deadline - Date.now() > 1500) {
+        attempt = await callModel(env, candidate,
+          payloadForModel(body.payload, candidate, false),
+          Math.min(ATTEMPT_TIMEOUT_MS, deadline - Date.now()));
       }
-      if (!upstream) continue; // network failure: try the next model
-      data = await upstream.json().catch(() => ({}));
+      upstream = attempt.res; data = attempt.data;
+      if (!upstream) continue; // network/timeout: next model, never break the chain
       if (upstream.ok) { usedModel = candidate; break; }
       if (upstream.status === 429) { lastQuota = quotaInfo(data); continue; } // per-model quota: next model
-      if (upstream.status === 404) continue; // model unavailable for this key: next model
+      if (upstream.status === 404 || upstream.status >= 500) continue; // unavailable/overloaded: next model
       break; // other errors (400/401/403) will not heal by switching models
     }
     if (!upstream) {

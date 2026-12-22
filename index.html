@@ -1039,7 +1039,7 @@ body {
       </div>
       <div class="form-group">
         <label class="form-label">نموذج Gemini (عدّله هنا لو توقف التحليل مستقبلاً)</label>
-        <input type="text" id="gemini-model-input" class="form-input" placeholder="gemini-3.6-flash">
+        <input type="text" id="gemini-model-input" class="form-input" placeholder="gemini-3.5-flash-lite">
         <p style="font-size:11px; color:var(--text-muted); margin-top:5px;">جوجل تُحدّث أسماء النماذج بين فترة وأخرى — لو ظهرت رسالة "النموذج غير متاح"، حدّث الاسم هنا بدون الحاجة لتعديل الكود.</p>
       </div>
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
@@ -1145,7 +1145,7 @@ if (!window.MizankNative && 'serviceWorker' in navigator) {
 const NOTIFICATION_RELAY_URL = 'https://mizank-notify.turki-k69.chatgpt.site';
 
 // ============ GEMINI API CORE ============
-const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
+const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_DEPRECATED_MODELS = { 'gemini-3.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-flash': GEMINI_DEFAULT_MODEL, 'gemini-1.5-pro': GEMINI_DEFAULT_MODEL, 'gemini-pro': GEMINI_DEFAULT_MODEL };
 // عنوان خادم مِيزانك الوسيط (انظر proxy/README.md). ضع رابط Worker بعد نشره، مثال:
 // 'https://mizank-gemini-proxy.<account>.workers.dev/api/gemini'
@@ -1178,7 +1178,7 @@ function renderAiModeStatus() {
   const el = document.getElementById('ai-mode-status');
   if (!el) return;
   if (geminiSettings().key) {
-    el.textContent = '🔑 الوضع الحالي: مفتاحك الخاص — تحليل دون حد مجاني.';
+    el.textContent = '🔑 الوضع الحالي: مفتاحك الخاص — تحليل دون حد مجاني، وعند تعذر مفتاحك مؤقتًا يجرّب التطبيق خادم مِيزانك المجاني تلقائيًا.';
   } else if (MIZANK_PROXY_URL) {
     const q = proxyQuota();
     el.textContent = q.remaining > 0
@@ -1196,13 +1196,13 @@ function geminiSettings() {
   return { key, model };
 }
 
-const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
 function geminiErrorMessage(status, apiMessage, quotaId) {
   const msg = String(apiMessage || '');
   if (status === 400 && /api key/i.test(msg)) return 'المفتاح غير صالح. تأكد أنك نسخته كاملًا من Google AI Studio دون مسافات.';
   if (status === 401 || status === 403) return 'رفضت Google المفتاح. قد يكون ملغيًا أو مقيدًا بنطاق/تطبيق آخر؛ أنشئ مفتاحًا جديدًا من aistudio.google.com/apikey وجرّب «اختبار المفتاح».';
   if (status === 404) return 'النموذج غير متاح لهذا المفتاح. امسح حقل النموذج في الإعدادات ليستخدم التطبيق النموذج الافتراضي الحالي.';
-  if (status === 429 && /PerDay/i.test(String(quotaId || ''))) return 'بلغ مفتاحك حدّه اليومي المجاني عند Google. يتجدد الحد غدًا، أو فعّل الفوترة على مفتاحك، أو امسح المفتاح من الإعدادات لاستخدام التحليل المجاني عبر خادم ميزانك، أو استخدم الإدخال اليدوي.';
+  if (status === 429 && /PerDay/i.test(String(quotaId || ''))) return 'بلغ مفتاحك حدّه اليومي المجاني عند Google. يتجدد الحد غدًا، أو فعّل الفوترة على مفتاحك، وسيجرّب التطبيق خادم ميزانك المجاني تلقائيًا، أو استخدم الإدخال اليدوي.';
   if (status === 429) return 'بلغ Gemini حد الطلبات في الدقيقة مؤقتًا. انتظر دقيقة وحاول مرة أخرى، أو استخدم الإدخال اليدوي.';
   if (status >= 500) return 'خدمة Gemini غير متاحة مؤقتًا. حاول بعد قليل.';
   return msg ? `تعذر الاتصال بـ Gemini: ${msg}` : `تعذر الاتصال بـ Gemini (HTTP ${status}).`;
@@ -1213,30 +1213,62 @@ function geminiQuotaId(errorData) {
   return '';
 }
 
-async function fetchGeminiWithRetry(payload, override) {
-  const { key, model } = override || geminiSettings();
-  const useProxy = !key && !override;
-  if (useProxy && !MIZANK_PROXY_URL) {
-    throw new Error('خادم التحليل المجاني غير مهيأ بعد في هذه النسخة. أدخل مفتاح Gemini الخاص بك من الإعدادات ⚙️ لتفعيل التحليل، أو استخدم الإدخال اليدوي.');
+// Structured meal payloads need little reasoning; minimal thinking cuts
+// latency. Gemini 3.x takes thinkingLevel (thinkingBudget:0 is rejected,
+// verified live 2026-12-22); 2.5 takes thinkingBudget.
+function geminiPayloadForModel(payload, model, withThinking = true) {
+  if (!payload?.generationConfig?.responseSchema) return payload;
+  const generationConfig = { ...payload.generationConfig };
+  delete generationConfig.thinkingConfig;
+  if (withThinking) {
+    generationConfig.thinkingConfig = String(model).startsWith('gemini-3')
+      ? { thinkingLevel: 'minimal' }
+      : { thinkingBudget: 0 };
   }
-  // Free-tier quota is per model: with a personal key, fall back to lighter
-  // models on 429/404. Via the proxy the server already walks the same chain,
-  // so the app must not hammer it with blind retries on 429.
-  const chain = useProxy ? [model] : [model, ...GEMINI_FALLBACK_MODELS.filter(m => m !== model)];
+  return { ...payload, generationConfig };
+}
+function geminiRouteError(err, useProxy) {
+  if (err.name === 'AbortError') {
+    const e = new Error(useProxy
+      ? 'انتهت مهلة خادم التحليل المجاني. تحقق من الإنترنت وحاول مرة أخرى.'
+      : 'انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
+    e.status = 0; e.retryableRoute = true; return e;
+  }
+  if (err instanceof TypeError) {
+    const e = new Error(useProxy
+      ? 'تعذر الوصول إلى خادم التحليل المجاني. تحقق من اتصال الإنترنت وحاول مرة أخرى.'
+      : 'تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
+    e.status = 0; e.retryableRoute = true; return e;
+  }
+  return err;
+}
+// One route = the proxy (server walks the model chain, so exactly one app
+// attempt) or the personal key (app walks the chain, one attempt per model;
+// switching model/route heals quota and overload, blind same-model retries
+// only multiply the wait — proven live 2026-12-22).
+async function fetchGeminiRoute(payload, route, deadline) {
+  const useProxy = route.type === 'proxy';
+  const chain = useProxy ? [GEMINI_DEFAULT_MODEL]
+    : route.singleModel ? [route.model]
+    : [...new Set([GEMINI_DEFAULT_MODEL, route.model, ...GEMINI_FALLBACK_MODELS])];
   let lastError = null;
   for (const candidate of chain) {
-    const url = useProxy ? MIZANK_PROXY_URL
-      : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 1500) break;
+    for (let thinkingPass = 0; thinkingPass < 2; thinkingPass++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 45000);
+      const timer = setTimeout(() => controller.abort(),
+        Math.min(useProxy ? 40000 : 20000, Math.max(1000, deadline - Date.now())));
       try {
-        const res = await fetch(url, {
+        const res = await fetch(useProxy ? MIZANK_PROXY_URL
+          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`, {
           method: 'POST',
           headers: useProxy
             ? { 'Content-Type': 'application/json', 'X-Mizank-Device': mizankDeviceId() }
-            : { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify(useProxy ? { model, payload } : payload),
+            : { 'Content-Type': 'application/json', 'x-goog-api-key': route.key },
+          body: JSON.stringify(useProxy
+            ? { model: GEMINI_DEFAULT_MODEL, payload }
+            : geminiPayloadForModel(payload, candidate, thinkingPass === 0)),
           signal: controller.signal
         });
         if (useProxy && res.headers.get('X-Quota-Limit')) {
@@ -1244,28 +1276,55 @@ async function fetchGeminiWithRetry(payload, override) {
         }
         if (!res.ok) {
           const errorData = await res.json().catch(() => ({}));
-          const err = new Error(useProxy && errorData?.error?.message
-            ? errorData.error.message
-            : geminiErrorMessage(res.status, errorData?.error?.message, geminiQuotaId(errorData) || errorData?.error?.quotaId));
+          const apiMessage = errorData?.error?.message || '';
+          if (!useProxy && thinkingPass === 0 && res.status === 400 && /thinking/i.test(apiMessage)) continue;
+          const err = new Error(useProxy && apiMessage
+            ? apiMessage
+            : geminiErrorMessage(res.status, apiMessage, geminiQuotaId(errorData) || errorData?.error?.quotaId));
           err.status = res.status;
           err.code = errorData?.error?.code;
+          err.retryableRoute = res.status === 429 || res.status === 404 || res.status >= 500;
           throw err;
         }
         return await res.json();
       } catch (err) {
-        if (err.name === 'AbortError') err = new Error('انتهت مهلة الاتصال بـ Gemini. تحقق من الإنترنت وحاول مرة أخرى.');
-        else if (err instanceof TypeError) err = new Error(useProxy ? 'تعذر الوصول إلى خادم التحليل المجاني. تحقق من اتصال الإنترنت وحاول مرة أخرى، أو أدخل مفتاحك الخاص من الإعدادات.' : 'تعذر الوصول إلى Gemini. تحقق من اتصال الإنترنت وحاول مرة أخرى.');
-        lastError = err;
-        // Quota/model errors heal by switching model, not by retrying the same one.
-        if (!useProxy && (err.status === 429 || err.status === 404)) break;
-        const retryable = err.code !== 'FREE_LIMIT_REACHED' && err.code !== 'UPSTREAM_QUOTA'
-          && (!err.status || err.status >= 500);
-        if (!retryable || attempt === 2) throw err;
-        await new Promise(r => setTimeout(r, 2000 * Math.pow(2, attempt)));
+        lastError = geminiRouteError(err, useProxy);
+        if (!useProxy && (lastError.status === 429 || lastError.status === 404
+            || lastError.status >= 500 || lastError.retryableRoute)) break; // next model
+        throw lastError;
       } finally { clearTimeout(timer); }
     }
   }
-  throw lastError;
+  throw lastError || new Error('تعذر تنفيذ التحليل. حاول مرة أخرى، أو استخدم الإدخال اليدوي.');
+}
+async function fetchGeminiWithRetry(payload, override) {
+  const { key, model } = override || geminiSettings();
+  if (override) { // key test: this key and model only, no silent fallback
+    return fetchGeminiRoute(payload, { type: 'key', key, model, singleModel: true }, Date.now() + 30000);
+  }
+  const keyRoute = key ? { type: 'key', key, model } : null;
+  const proxyRoute = MIZANK_PROXY_URL ? { type: 'proxy' } : null;
+  const primary = keyRoute || proxyRoute;
+  const secondary = keyRoute && proxyRoute ? proxyRoute : null;
+  if (!primary) {
+    throw new Error('خادم التحليل المجاني غير مهيأ بعد في هذه النسخة. أدخل مفتاح Gemini الخاص بك من الإعدادات ⚙️ لتفعيل التحليل، أو استخدم الإدخال اليدوي.');
+  }
+  try {
+    // Leave time for the other route when one exists.
+    return await fetchGeminiRoute(payload, primary, Date.now() + (secondary ? 35000 : 50000));
+  } catch (err) {
+    const canFallBack = secondary && err.retryableRoute
+      && err.code !== 'FREE_LIMIT_REACHED';
+    if (!canFallBack) throw err;
+    try {
+      return await fetchGeminiRoute(payload, secondary, Date.now() + 45000);
+    } catch (secondErr) {
+      const combined = new Error(`تعذر التحليل بمفتاحك الخاص (${err.message}) وجرّب التطبيق خادم مِيزانك المجاني أيضًا فتعذر (${secondErr.message})`);
+      combined.status = secondErr.status;
+      combined.code = secondErr.code;
+      throw combined;
+    }
+  }
 }
 
 function geminiResponseText(data) {

@@ -4,7 +4,7 @@ compatibility_date = "2026-12-19"
 
 [vars]
 FREE_DAILY_LIMIT = "10"
-ALLOWED_ORIGINS = "https://turkik69.github.io,capacitor://localhost,http://localhost,https://localhost"
+ALLOWED_ORIGINS = "https://turkik69.github.io,https://byyassmin.com,capacitor://localhost,http://localhost,https://localhost"
 
 # أنشئ KV ثم فعّل هذا القسم وضع id الحقيقي (انظر README):
 # [[kv_namespaces]]

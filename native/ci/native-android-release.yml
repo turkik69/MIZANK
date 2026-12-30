@@ -1,4 +1,12 @@
+# Copy this file over .github/workflows/native-android-release.yml to activate
+# the corrected release build (the Muse GitHub App lacks workflows permission,
+# so this template is the deliverable; the active copy is stale/broken).
 name: Android release build
+# Builds a release AAB of the native Android app (native/android) for
+# Google Play. Signed only when run manually with signed=true and the
+# signing secrets from native/CI_SIGNING.md are present:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +14,14 @@ on:
         description: 'Sign AAB with release keystore secrets'
         type: boolean
         default: false
+      version_name:
+        description: 'versionName (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+      version_code:
+        description: 'versionCode (integer, must increase each Play upload)'
+        required: true
+        default: '1'
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,8 +40,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Check signing secrets
         if: ${{ inputs.signed }}
         run: |
@@ -46,15 +64,18 @@ jobs:
           if [ "${{ inputs.signed }}" = "true" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
             ./gradlew :app:bundleRelease --no-daemon \
+              -PmizankVersionName=${{ inputs.version_name }} \
+              -PmizankVersionCode=${{ inputs.version_code }} \
               -PmizankKeystore=/tmp/release.keystore \
               -PmizankKeystorePassword="$ANDROID_KEYSTORE_PASSWORD" \
               -PmizankKeyAlias="$ANDROID_KEY_ALIAS" \
               -PmizankKeyPassword="$ANDROID_KEY_PASSWORD"
           else
-            ./gradlew :app:bundleRelease --no-daemon
+            ./gradlew :app:bundleRelease --no-daemon \
+              -PmizankVersionName=${{ inputs.version_name }} \
+              -PmizankVersionCode=${{ inputs.version_code }}
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: mizank-android-aab
           path: native/android/app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error

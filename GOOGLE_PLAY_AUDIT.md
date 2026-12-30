@@ -13,7 +13,7 @@
 | 6 | Target API 36+ | ✅ | variables.gradle: compile/target 36، min 24 |
 | 7 | مكتبات محدثة (Capacitor) | ✅ | Capacitor 8.6.0، AGP 8.13.0، Gradle 8.14.3، AndroidX حديثة |
 | 8 | صفحات ذاكرة 16KB | ✅ | لا مكتبات native (.so) في المشروع إطلاقًا؛ AGP 8.13 حديث |
-| 9 | AAB بمفتاح رفع | ⚠️ | أُصلح سير العمل (كان Java 17، دون cap sync، وخصائص توقيع/إصدار غير موصولة فالناتج غير موقّع). يلزم: إنشاء upload keystore + أسرار GitHub + تشغيل signed=true |
+| 9 | AAB بمفتاح رفع | ⚠️ | سير العمل النشط مكسور (Java 17، دون cap sync، خصائص توقيع/إصدار غير موصولة فالناتج غير موقّع)؛ النسخة المصححة في native/ci/ — يلزم نسخها فوق .github/workflows/ يدويًا (تطبيق Muse بلا صلاحية workflows، 403) ثم إنشاء upload keystore + أسرار GitHub + تشغيل signed=true |
 | 10 | Data Safety مطابقة SDKs | ✅ | لا إعلانات/تحليلات/تتبع؛ Capacitor فقط. جدول كامل في STORE_LISTING.md (صحة/صور/رسائل→Gemini باختيار المستخدم، معرّف جهاز للعدّاد، باركود→Open Food Facts) |
 | 11 | Content Rating + Health declaration | ⚠️ | إجابات جاهزة في STORE_LISTING.md؛ التعبئة داخل Play Console بعد فتح الحساب |
 | 12 | اسم الحزمة | ✅ | com.turkik69.mizank (applicationId/namespace/capacitor.config) |
@@ -27,13 +27,16 @@
 - privacy.html: إفصاح الإدخال الصوتي ومعرّف الجهاز للعدّاد وحذفه، تاريخ محدث.
 - STORE_LISTING.md: اسم 30 حرفًا، ملاحظات مراجع Play، مبررات أذونات،
   جدول Data Safety، تصنيفات، تنبيه Play Billing واللقطات.
-- سير عمل الإصدار: Java 21 + Node/cap sync + توصيل التوقيع والإصدار
-  (mizankKeystore*/mizankVersion*)؛ build.gradle يقرأ الإصدار من الخصائص.
+- سير عمل الإصدار المصحح في native/ci/native-android-release.yml: Java 21 +
+  Node/cap sync + توصيل التوقيع والإصدار (mizankKeystore*/mizankVersion*)؛
+  build.gradle يقرأ الإصدار من الخصائص. النسخ فوق .github/workflows/ يدوي
+  (403 workflows permission على تطبيق Muse).
 
 ## خطوات تركي المتبقية
 1. حساب Google Play ($25 مرة واحدة) بهويته القانونية — لم يُفتح.
-2. إنشاء upload keystore وحفظه + أسرار GitHub الأربعة (native/CI_SIGNING.md)،
-   ثم تشغيل «Android release build» بـ signed=true.
+2. نسخ native/ci/native-android-release.yml فوق .github/workflows/ (أو منح
+   صلاحية workflows)، إنشاء upload keystore + أسرار GitHub الأربعة
+   (native/CI_SIGNING.md)، ثم تشغيل «Android release build» بـ signed=true.
 3. لقطات Android حديثة (5) + رسم مميز 1024×500.
 4. اختبار جهاز Android فعلي: كاميرا/باركود، صوت (احذف RECORD_AUDIO إن لم
    يعمل)، إشعارات، حذف البيانات؛ وفحص أذونات AAB المدمجة.

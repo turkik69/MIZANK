@@ -29,8 +29,8 @@ test('app boots on DOMContentLoaded, not window load', () => {
 
 test('heavy libraries load lazily on demand', () => {
   assert.match(index, /function loadLibOnce\(/);
-  assert.match(index, /loadLibOnce\('chart', CHART_JS_URL\)/);
-  assert.match(index, /loadLibOnce\('qr', QR_LIB_URL\)/);
+  assert.match(index, /loadLibOnce\('chart', CHART_JS_URL, CHART_JS_SRI\)/);
+  assert.match(index, /loadLibOnce\('qr', QR_LIB_URL, QR_LIB_SRI\)/);
 });
 
 test('service worker serves shell cache-first with background update', () => {

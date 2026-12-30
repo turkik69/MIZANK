@@ -92,6 +92,21 @@ function validatePayload(payload) {
     }
   }
   if (textChars > MAX_TEXT_CHARS) return 'النص طويل جدًا. اختصره وحاول مرة أخرى.';
+  // Purpose binding (2026-12-30 security test): the proxy key must serve
+  // MIZANK only. A spoofed Origin could otherwise relay arbitrary prompts
+  // (poems, general chat) and burn the free quota. Accept exactly the two
+  // payload shapes the app sends: structured meal analysis (responseSchema
+  // + meal template) and the in-app assistant chat (its system context).
+  if (payload.tools || payload.toolConfig || payload.cachedContent || payload.safetySettings)
+    return 'صيغة الطلب غير صالحة.';
+  const sysText = (payload.systemInstruction?.parts || []).map(p => p?.text || '').join(' ');
+  const firstText = (payload.contents[0]?.parts || []).find(p => typeof p?.text === 'string')?.text || '';
+  const isMeal = !!payload.generationConfig?.responseSchema &&
+    (firstText.startsWith('قدر قيم السعرات') || firstText.startsWith('أنت أداة تقدير وجبات'));
+  const isChat = sysText.startsWith('أنت مساعد تسجيل داخل تطبيق ميزانك');
+  if (!isMeal && !isChat) return 'هذا الخادم مخصص لتحليل وجبات ميزانك ومساعده فقط.';
+  const maxOut = Number(payload.generationConfig?.maxOutputTokens || 0);
+  if (maxOut > 4096) return 'صيغة الطلب غير صالحة.';
   return null;
 }
 // Pull the quota identity out of a Google 429 so the user-facing message can

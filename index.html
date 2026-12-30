@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl" style="background:#070a16">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://images.openfoodfacts.org; media-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://mizank-gemini-proxy.turki-k69.workers.dev https://mizank-notify.turki-k69.chatgpt.site https://world.openfoodfacts.org; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- تثبيت الشاشة وحظر الزووم تماماً -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="description" content="ميزانك: تسجيل الوجبات والماء والنشاط والوزن مع تقديرات تقريبية للتتبع الشخصي. ليس بديلًا عن الاستشارة الطبية.">
@@ -1144,11 +1145,12 @@ function escapeHtml(value) {
 
 /* مكتبات CDN ثقيلة تُحمّل عند الحاجة فقط، لا عند الإقلاع */
 const lazyLibs = {};
-function loadLibOnce(key, src) {
+function loadLibOnce(key, src, integrity) {
   if (!lazyLibs[key]) {
     lazyLibs[key] = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = src;
+      if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
       s.onload = () => resolve();
       s.onerror = () => { delete lazyLibs[key]; reject(new Error(key)); };
       document.head.appendChild(s);
@@ -1157,7 +1159,9 @@ function loadLibOnce(key, src) {
   return lazyLibs[key];
 }
 const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js';
+const CHART_JS_SRI = 'sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0';
 const QR_LIB_URL = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+const QR_LIB_SRI = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
 
 // ============ SERVICE WORKER FOR BACKGROUND NOTIFICATIONS ============
 let swRegistration = null;
@@ -2828,7 +2832,7 @@ function initChart() {
   if (!ctx) return;
   if (typeof Chart === 'undefined') {
     /* الرسم البياني لا يحجب الإقلاع: يُحمّل في وقت الخمول بعد ظهور الشاشة */
-    const loadChart = () => loadLibOnce('chart', CHART_JS_URL).then(() => initChart()).catch(() => {});
+    const loadChart = () => loadLibOnce('chart', CHART_JS_URL, CHART_JS_SRI).then(() => initChart()).catch(() => {});
     if ('requestIdleCallback' in window) requestIdleCallback(loadChart, { timeout: 3000 });
     else setTimeout(loadChart, 1200);
     return;
@@ -2972,7 +2976,7 @@ async function startBarcodeScanner() {
 
   try {
     if (!html5QrCode) {
-      await loadLibOnce('qr', QR_LIB_URL);
+      await loadLibOnce('qr', QR_LIB_URL, QR_LIB_SRI);
       html5QrCode = new Html5Qrcode("barcode-reader");
     }
 
@@ -3032,7 +3036,7 @@ async function handleBarcodeImageUpload(event) {
 
   try {
     if (!html5QrCode) {
-      await loadLibOnce('qr', QR_LIB_URL);
+      await loadLibOnce('qr', QR_LIB_URL, QR_LIB_SRI);
       html5QrCode = new Html5Qrcode("barcode-reader");
     }
     const result = await html5QrCode.scanFileV2(file, true);

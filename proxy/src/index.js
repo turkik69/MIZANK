@@ -57,6 +57,23 @@ async function quotaConsume(env, q) {
   else memoryCounters.set(q.key, used);
   return { limit: q.limit, used, remaining: Math.max(0, q.limit - used) };
 }
+// Abuse guards beyond the per-device quota: the device id is client-chosen, so
+// rotating it must not mint unlimited free analyses on the server key. A
+// per-IP daily cap (hashed IP, never stored raw) plus a global daily cap bound
+// total spend/quota burn even if Origin/device headers are spoofed.
+async function counterCheck(env, key, limit) {
+  let used = 0;
+  if (env.RATE_LIMIT) used = parseInt((await env.RATE_LIMIT.get(key)) || '0', 10) || 0;
+  else used = memoryCounters.get(key) || 0;
+  return { limit, used, key };
+}
+async function ipQuotaKey(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  if (!ip) return null;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ip));
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return `quota-ip:${muscatDate()}:${hex.slice(0, 32)}`;
+}
 function validatePayload(payload) {
   if (!payload || !Array.isArray(payload.contents) || !payload.contents.length || payload.contents.length > 40)
     return 'صيغة الطلب غير صالحة.';
@@ -127,7 +144,7 @@ export default {
     if (request.method !== 'POST' || url.pathname !== '/api/gemini')
       return arabicError(request, env, 404, 'NOT_FOUND', 'المسار غير موجود.');
     const origin = request.headers.get('Origin') || '';
-    if (origin && !allowedOrigins(env).includes(origin))
+    if (!allowedOrigins(env).includes(origin))
       return arabicError(request, env, 403, 'ORIGIN_FORBIDDEN', 'هذا النطاق غير مصرّح له باستخدام الخدمة.');
     if (!env.GEMINI_API_KEY)
       return arabicError(request, env, 503, 'PROXY_NOT_CONFIGURED', 'خدمة التحليل المجانية غير مهيأة بعد. يمكنك إدخال مفتاح Gemini الخاص بك من الإعدادات.');
@@ -144,6 +161,19 @@ export default {
     const model = ALLOWED_MODELS.has(body.model) ? body.model : DEFAULT_MODEL;
 
     const q = await quotaCheck(env, deviceId);
+    const ipKey = await ipQuotaKey(request);
+    const ipLimit = Math.max(1, parseInt(env.IP_DAILY_LIMIT || '40', 10) || 40);
+    const ipQ = ipKey ? await counterCheck(env, ipKey, ipLimit) : null;
+    if (ipQ && ipQ.used >= ipQ.limit) {
+      return arabicError(request, env, 429, 'IP_LIMIT_REACHED',
+        'بلغت شبكتك حد التحليل المجاني اليوم. يتجدد الحد غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات.');
+    }
+    const globalLimit = Math.max(1, parseInt(env.GLOBAL_DAILY_LIMIT || '500', 10) || 500);
+    const globalQ = await counterCheck(env, `quota-global:${muscatDate()}`, globalLimit);
+    if (globalQ.used >= globalQ.limit) {
+      return arabicError(request, env, 429, 'GLOBAL_LIMIT_REACHED',
+        'بلغت خدمة التحليل المجانية حدّها اليومي العام. حاول غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات.');
+    }
     if (q.used >= q.limit) {
       return arabicError(request, env, 429, 'FREE_LIMIT_REACHED',
         `وصلت إلى حد التحليل المجاني اليوم (${q.limit} تحليلات). يتجدد الحد غدًا، أو أدخل مفتاح Gemini الخاص بك من الإعدادات للتحليل دون حد.`,
@@ -211,6 +241,8 @@ export default {
       return json(request, env, 502, { error: { code: 'UPSTREAM_ERROR', message, upstreamStatus: status } });
     }
     const quota = await quotaConsume(env, q); // count only successful analyses
+    if (ipQ) await quotaConsume(env, ipQ);
+    await quotaConsume(env, globalQ);
     return json(request, env, 200, data, {
       'X-Quota-Limit': String(quota.limit), 'X-Quota-Remaining': String(quota.remaining),
       'X-Mizank-Model': usedModel

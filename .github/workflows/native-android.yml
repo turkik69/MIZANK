@@ -1,9 +1,9 @@
 name: Android native build
 on:
   push:
-    paths: ['index.html', 'privacy.html', 'review.css', 'identity.css', 'meal-tools.css', 'meal-tools.js', 'mizo.css', 'mizo.js', 'mizo-audio.js', 'puppy.js', 'assets/**', 'icon*', 'native/**', '.github/workflows/native-android.yml']
+    paths: ['index.html', 'privacy.html', 'review.css', 'identity.css', 'meal-tools.css', 'meal-tools.js', 'mizo.css', 'mizo.js', 'mizo-audio.js', 'puppy.js', 'assets/**', 'icon*', 'native/**', 'tests/**', '.github/workflows/native-android.yml']
   pull_request:
-    paths: ['index.html', 'privacy.html', 'review.css', 'identity.css', 'meal-tools.css', 'meal-tools.js', 'mizo.css', 'mizo.js', 'mizo-audio.js', 'puppy.js', 'assets/**', 'icon*', 'native/**', '.github/workflows/native-android.yml']
+    paths: ['index.html', 'privacy.html', 'review.css', 'identity.css', 'meal-tools.css', 'meal-tools.js', 'mizo.css', 'mizo.js', 'mizo-audio.js', 'puppy.js', 'assets/**', 'icon*', 'native/**', 'tests/**', '.github/workflows/native-android.yml']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,6 +19,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - run: node --test tests/*.test.cjs
       - run: npm ci && npm run sync
         working-directory: native
